@@ -1,0 +1,3096 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PROJECT VAE TERMINAL FLOOR256 // SECURE CONNECTION</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=VT323&family=Rajdhani:wght@600;700&display=swap');
+
+    :root {
+      --cyan: #00fff5;
+      --purple: #bf00ff;
+      --pink: #ff00aa;
+      --green: #00ff88;
+      --red: #ff3333;
+      --yellow: #ffee00;
+      --bg: #0a0010;
+      --bg2: #0f0020;
+      --border: #3a0060;
+      --text: #c0a0ff;
+      --dim: #604090;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Share Tech Mono', monospace;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: flex-start;
+      overflow-y: auto;
+      line-height: 1.7;
+      cursor: default;
+      padding: 20px;
+    }
+
+    /* 背景扫描线效果 */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.15) 2px,
+        rgba(0,0,0,0.15) 4px
+      );
+      pointer-events: none;
+      z-index: 100;
+    }
+
+    /* 背景噪点动画 */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: -200%;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 99;
+      opacity: 0.4;
+    }
+
+    .container {
+      width: 100vw;
+      max-width: 100vw;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+
+    /* ── 标题栏 HUD 展开触发器（下三角） ── */
+    .tb-hud-mini {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 2px 4px;
+    }
+    .tb-hud-arrow {
+      font-family: 'VT323', monospace;
+      font-size: 16px;
+      /* 青色渐变文字，与徽章键一致 */
+      background: linear-gradient(135deg, #00fff5, #00c8ff);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      display: inline-block;
+      position: relative;
+      transition: transform 0.3s ease;
+      animation: arrow-bounce 0.7s ease-in-out infinite;
+    }
+    /* 光圈：用 ::before / ::after 两圈交错扩散 */
+    .tb-hud-arrow::before,
+    .tb-hud-arrow::after {
+      content: '';
+      position: absolute;
+      left: 50%; top: 50%;
+      width: 18px; height: 18px;
+      transform: translate(-50%, -50%) scale(0.4);
+      border-radius: 50%;
+      border: 1.5px solid rgba(0,255,245,0.7);
+      opacity: 0;
+      animation: arrow-ring 1.4s ease-out infinite;
+      pointer-events: none;
+    }
+    .tb-hud-arrow::after {
+      animation-delay: 0.7s;
+      border-color: rgba(0,200,255,0.5);
+    }
+    @keyframes arrow-bounce {
+      0%, 100% { transform: translateY(0); }
+      50%       { transform: translateY(3px); }
+    }
+    @keyframes arrow-ring {
+      0%   { transform: translate(-50%, -50%) scale(0.4); opacity: 0.8; }
+      100% { transform: translate(-50%, -50%) scale(2.2); opacity: 0; }
+    }
+    .tb-hud-mini:hover .tb-hud-arrow {
+      background: linear-gradient(135deg, #80ffff, #40e0ff);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      animation: arrow-bounce 0.5s ease-in-out infinite;
+    }
+    /* 默认展开状态：三角朝上，停止跳动 */
+    .tb-hud-arrow {
+      transform: rotate(180deg);
+      animation: none !important;
+    }
+    /* 折叠状态：三角朝下，恢复跳动引导 */
+    .statusbar-wrap.collapsed ~ * .tb-hud-arrow,
+    .tb-hud-mini.collapsed-arrow .tb-hud-arrow {
+      transform: rotate(0deg);
+      animation: arrow-bounce 0.7s ease-in-out infinite !important;
+    }
+
+    /* ══════════════════════════════════════════
+       顶部标题栏 — 全面升级版
+    ══════════════════════════════════════════ */
+    .titlebar {
+      /* 更深邃的多层背景 */
+      background:
+        linear-gradient(180deg,
+          #1e0f4a 0%,
+          #120830 45%,
+          #0a041e 100%
+        );
+      border-bottom: 1px solid transparent;
+      /* 底部边框用渐变模拟彩色线条 */
+      border-image: linear-gradient(90deg,
+        transparent 0%,
+        #6d28d9 15%,
+        #8b5cf6 40%,
+        #a78bfa 50%,
+        #8b5cf6 60%,
+        #6d28d9 85%,
+        transparent 100%
+      ) 1;
+      padding: 0 30px;
+      height: 84px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+      flex-shrink: 0;
+      /* 下方大光晕 */
+      box-shadow:
+        0 2px 0 rgba(109, 40, 217, 0.5),
+        0 4px 20px rgba(109, 40, 217, 0.25),
+        0 8px 40px rgba(109, 40, 217, 0.1),
+        inset 0 1px 0 rgba(167, 139, 250, 0.08);
+    }
+
+    /* ── 顶部双层高亮彩线 ── */
+    .titlebar::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg,
+        transparent 0%,
+        #4c1d95 8%,
+        #7c3aed 25%,
+        #c4b5fd 42%,
+        #ffffff 50%,
+        #c4b5fd 58%,
+        #7c3aed 75%,
+        #4c1d95 92%,
+        transparent 100%
+      );
+      animation: tb-topline 3s ease-in-out infinite;
+      z-index: 5;
+    }
+    /* 第二条更细的装饰线 */
+    .titlebar::after {
+      content: '';
+      position: absolute;
+      top: 3px; left: 0; right: 0;
+      height: 1px;
+      background: linear-gradient(90deg,
+        transparent 0%,
+        rgba(124,58,237,0.3) 20%,
+        rgba(167,139,250,0.15) 50%,
+        rgba(124,58,237,0.3) 80%,
+        transparent 100%
+      );
+      z-index: 4;
+    }
+    @keyframes tb-topline {
+      0%,100% { opacity: 0.8;  filter: brightness(1)   blur(0px); }
+      50%      { opacity: 1;    filter: brightness(1.8) blur(0.5px); }
+    }
+
+    /* ── 扫描光束（双束交替） ── */
+    .titlebar-scan {
+      position: absolute;
+      top: 0; left: -60%;
+      width: 35%;
+      height: 100%;
+      background: linear-gradient(90deg,
+        transparent 0%,
+        rgba(109,40,217,0.04)  20%,
+        rgba(139,92,246,0.12)  45%,
+        rgba(196,181,253,0.18) 50%,
+        rgba(139,92,246,0.12)  55%,
+        rgba(109,40,217,0.04)  80%,
+        transparent 100%
+      );
+      animation: tb-scan1 5s cubic-bezier(0.25, 0.46, 0.45, 0.94) infinite;
+      pointer-events: none;
+      z-index: 1;
+    }
+    /* 第二束扫描，延迟、蓝色调 */
+    .titlebar-scan::after {
+      content: '';
+      position: absolute;
+      top: 0; left: 0;
+      width: 60%;
+      height: 100%;
+      background: linear-gradient(90deg,
+        transparent 0%,
+        rgba(59,130,246,0.03)  20%,
+        rgba(99,102,241,0.08)  50%,
+        rgba(59,130,246,0.03)  80%,
+        transparent 100%
+      );
+      animation: tb-scan2 7s cubic-bezier(0.25, 0.46, 0.45, 0.94) infinite;
+      animation-delay: 2.5s;
+    }
+    @keyframes tb-scan1 {
+      0%   { left: -60%; opacity: 0; }
+      5%   { opacity: 1; }
+      95%  { opacity: 1; }
+      100% { left: 120%; opacity: 0; }
+    }
+    @keyframes tb-scan2 {
+      0%   { transform: translateX(-100%); opacity: 0; }
+      5%   { opacity: 1; }
+      95%  { opacity: 1; }
+      100% { transform: translateX(200%); opacity: 0; }
+    }
+
+    /* ── 标题栏左侧 ── */
+    .titlebar-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      z-index: 2;
+    }
+
+    /* ── 三圈渐变脉冲 ── */
+    .tb-pulse-wrap {
+      position: relative;
+      width: 20px; height: 20px;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .tb-pulse-ring {
+      position: absolute;
+      width: 18px; height: 18px;
+      border-radius: 50%;
+      opacity: 0;
+      animation: tb-ring-expand 2.4s ease-out infinite;
+    }
+    /* 三圈不同颜色 */
+    .tb-pulse-ring:nth-child(1) {
+      border: 1.5px solid #00ff9d;
+      animation-delay: 0s;
+    }
+    .tb-pulse-ring:nth-child(2) {
+      border: 1px solid #a78bfa;
+      animation-delay: 0.8s;
+    }
+    .tb-pulse-ring:nth-child(3) {
+      border: 1px solid #60a5fa;
+      animation-delay: 1.6s;
+    }
+    @keyframes tb-ring-expand {
+      0%   { transform: scale(0.4);  opacity: 0.9; }
+      100% { transform: scale(2.8);  opacity: 0; }
+    }
+    /* 核心点：双层渐变 */
+    .tb-pulse-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #80ffcc 0%, #00ff9d 50%, #00cc7a 100%);
+      box-shadow:
+        0 0 6px  #00ff9d,
+        0 0 14px rgba(0,255,157,0.6),
+        0 0 28px rgba(0,255,157,0.2);
+      animation: tb-dot-beat 2s ease-in-out infinite;
+      position: relative; z-index: 1;
+    }
+    @keyframes tb-dot-beat {
+      0%, 100% { transform: scale(1);    box-shadow: 0 0 6px #00ff9d, 0 0 14px rgba(0,255,157,0.6), 0 0 28px rgba(0,255,157,0.2); }
+      50%       { transform: scale(0.82); box-shadow: 0 0 4px #00ff9d, 0 0 8px  rgba(0,255,157,0.4), 0 0 16px rgba(0,255,157,0.1); }
+    }
+
+    /* ── 竖分割线（呼吸渐变） ── */
+    .tb-vdiv {
+      width: 1px; height: 32px;
+      background: linear-gradient(180deg,
+        transparent 0%,
+        rgba(109,40,217,0.6) 30%,
+        rgba(167,139,250,0.8) 50%,
+        rgba(109,40,217,0.6) 70%,
+        transparent 100%
+      );
+      flex-shrink: 0;
+      animation: tb-vdiv-breath 3s ease-in-out infinite;
+    }
+    @keyframes tb-vdiv-breath {
+      0%,100% { opacity: 0.6; }
+      50%      { opacity: 1; }
+    }
+
+    /* ── 标题文字组 ── */
+    .tb-title-group {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .tb-title-top {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    /* 发光大标题 — 渐变色 + 强光晕 */
+    .tb-title-main {
+      font-size: 23px;
+      font-weight: 700;
+      letter-spacing: 3.5px;
+      text-transform: uppercase;
+      font-family: 'Rajdhani', sans-serif;
+      /* 渐变文字 */
+      background: linear-gradient(90deg,
+        #e2d9f3 0%,
+        #ffffff 30%,
+        #c4b5fd 55%,
+        #a78bfa 80%,
+        #ddd6fe 100%
+      );
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      filter:
+        drop-shadow(0 0 6px rgba(167,139,250,0.9))
+        drop-shadow(0 0 14px rgba(124,58,237,0.6))
+        drop-shadow(0 0 28px rgba(99,102,241,0.3));
+      animation: tb-title-pulse 4s ease-in-out infinite;
+    }
+    @keyframes tb-title-pulse {
+      0%,100% { filter: drop-shadow(0 0 6px rgba(167,139,250,0.9)) drop-shadow(0 0 14px rgba(124,58,237,0.6)) drop-shadow(0 0 28px rgba(99,102,241,0.3)); }
+      50%      { filter: drop-shadow(0 0 10px rgba(196,181,253,1)) drop-shadow(0 0 22px rgba(139,92,246,0.8)) drop-shadow(0 0 40px rgba(109,40,217,0.4)); }
+      /* 偶发闪烁 */
+      88%      { filter: drop-shadow(0 0 4px rgba(167,139,250,0.5)); }
+      90%      { filter: drop-shadow(0 0 10px rgba(196,181,253,1)) drop-shadow(0 0 22px rgba(139,92,246,0.8)); }
+    }
+
+    /* 副标题 — 稍亮、间距优化 */
+    .tb-title-sub {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: #6b4fa8;
+      font-size: 15px;
+      letter-spacing: 2px;
+      font-family: 'Share Tech Mono', monospace;
+    }
+    .tb-title-sub .tb-acc {
+      color: #7c3aed;
+      text-shadow: 0 0 6px rgba(124,58,237,0.5);
+    }
+
+    /* ── 标题栏右侧 ── */
+    .titlebar-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      z-index: 2;
+    }
+    /* ── 时钟容器 ── */
+    .tb-clock {
+      display: flex;
+      align-items: center;
+      gap: 0;
+      padding: 4px 10px;
+      border: 1px solid rgba(109,40,217,0.3);
+      border-radius: 4px;
+      background: rgba(10,4,30,0.7);
+      position: relative;
+      overflow: hidden;
+      animation: tb-clock-border 4s ease-in-out infinite;
+    }
+    /* 扫光背景 */
+    .tb-clock::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg,
+        transparent 0%,
+        rgba(124,58,237,0.08) 50%,
+        transparent 100%
+      );
+      background-size: 200% 100%;
+      animation: tb-clock-scan 3s linear infinite;
+      pointer-events: none;
+    }
+    @keyframes tb-clock-scan {
+      0%   { background-position: -100% 0; }
+      100% { background-position: 200% 0; }
+    }
+    @keyframes tb-clock-border {
+      0%,100% { border-color: rgba(109,40,217,0.3); box-shadow: none; }
+      50%      { border-color: rgba(167,139,250,0.6); box-shadow: 0 0 12px rgba(124,58,237,0.25), inset 0 0 8px rgba(124,58,237,0.06); }
+    }
+    /* 数字块 */
+    .tb-clock-digit {
+      font-family: 'VT323', monospace;
+      font-size: 22px;
+      line-height: 1;
+      color: #c4a8ff;
+      text-shadow: 0 0 8px rgba(167,139,250,0.7), 0 0 20px rgba(124,58,237,0.3);
+      letter-spacing: 2px;
+      min-width: 28px;
+      text-align: center;
+      transition: color 0.1s;
+    }
+    /* 秒数单独颜色 */
+    .tb-clock-digit.clock-sec {
+      color: #80c8ff;
+      text-shadow: 0 0 8px rgba(128,200,255,0.8), 0 0 20px rgba(80,160,255,0.3);
+      animation: tb-sec-tick 1s step-end infinite;
+    }
+    @keyframes tb-sec-tick {
+      0%,100% { opacity: 1; }
+      50%      { opacity: 0.55; }
+    }
+    /* 分隔符 : */
+    .tb-clock-sep {
+      font-family: 'VT323', monospace;
+      font-size: 20px;
+      color: rgba(167,139,250,0.4);
+      line-height: 1;
+      padding: 0 1px;
+      animation: tb-sep-blink 1s step-end infinite;
+    }
+    @keyframes tb-sep-blink {
+      0%,100% { opacity: 1; }
+      50%      { opacity: 0.2; }
+    }
+    /* 底部标签 */
+    .tb-clock-label {
+      position: absolute;
+      bottom: 1px; right: 5px;
+      font-size: 7px;
+      letter-spacing: 1.5px;
+      color: rgba(124,58,237,0.5);
+      font-family: 'Share Tech Mono', monospace;
+      line-height: 1;
+    }
+
+    /* ── MUSIC 核心入口（标题栏正中央）— 呼吸边框 ── */
+    .tb-music-portal {
+      position: absolute;
+      left: 50%; top: 50%;
+      transform: translate(-50%, -50%);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 36px;
+      /* 立体玻璃背景：顶层亮、中层透、底层深 */
+      background: linear-gradient(175deg,
+        rgba(220,200,255,0.14) 0%,
+        rgba(139,92,246,0.10) 25%,
+        rgba(80,40,160,0.08)  55%,
+        rgba(109,40,217,0.20) 100%
+      );
+      /* 多层边框：顶边高光 + 外框 */
+      border: 1px solid rgba(196,181,253,0.55);
+      border-top-color: rgba(230,210,255,0.75);
+      border-bottom-color: rgba(80,40,160,0.6);
+      border-radius: 6px;
+      cursor: pointer;
+      z-index: 3;
+      overflow: hidden;
+      transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+      /* 立体阴影：外发光 + inset高光 + inset底部暗边 */
+      animation: music-border-breath 2.5s ease-in-out infinite;
+    }
+    @keyframes music-border-breath {
+      0%,100% {
+        box-shadow:
+          0 2px 8px rgba(0,0,0,0.45),
+          0 0 14px rgba(109,40,217,0.35),
+          0 0 28px rgba(109,40,217,0.12),
+          inset 0 1px 0 rgba(230,210,255,0.30),
+          inset 0 -1px 0 rgba(40,10,80,0.55),
+          inset 1px 0 0 rgba(196,181,253,0.12),
+          inset -1px 0 0 rgba(196,181,253,0.08);
+        border-color: rgba(167,139,250,0.45);
+        border-top-color: rgba(220,200,255,0.65);
+      }
+      50% {
+        box-shadow:
+          0 2px 10px rgba(0,0,0,0.5),
+          0 0 20px rgba(139,92,246,0.6),
+          0 0 45px rgba(109,40,217,0.25),
+          0 0 70px rgba(99,102,241,0.10),
+          inset 0 1px 0 rgba(255,240,255,0.38),
+          inset 0 -1px 0 rgba(40,10,80,0.65),
+          inset 1px 0 0 rgba(196,181,253,0.18),
+          inset -1px 0 0 rgba(196,181,253,0.12);
+        border-color: rgba(196,181,253,0.75);
+        border-top-color: rgba(240,220,255,0.88);
+      }
+    }
+    .tb-music-portal:hover {
+      transform: translate(-50%, -50%) scale(1.05);
+      box-shadow:
+        0 4px 16px rgba(0,0,0,0.55),
+        0 0 28px rgba(139,92,246,0.75),
+        0 0 55px rgba(109,40,217,0.32),
+        inset 0 1px 0 rgba(255,245,255,0.45),
+        inset 0 -1px 0 rgba(40,10,80,0.7) !important;
+      border-color: #ddd6fe !important;
+      border-top-color: #f0e8ff !important;
+      animation: none;
+    }
+    /* 内部高亮扫光 */
+    .tb-music-portal::before {
+      content: '';
+      position: absolute;
+      top: 0; left: -120%;
+      width: 80%;
+      height: 100%;
+      background: linear-gradient(90deg,
+        transparent,
+        rgba(196,181,253,0.18),
+        rgba(255,255,255,0.08),
+        rgba(196,181,253,0.18),
+        transparent
+      );
+      animation: music-shine 2.5s ease-in-out infinite;
+    }
+    @keyframes music-shine {
+      0%        { left: -120%; }
+      55%, 100% { left: 130%; }
+    }
+    /* 左侧装饰角线 */
+    .tb-music-portal::after {
+      content: '';
+      position: absolute;
+      top: 3px; left: 3px;
+      width: 8px; height: 8px;
+      border-top: 1px solid rgba(196,181,253,0.6);
+      border-left: 1px solid rgba(196,181,253,0.6);
+      pointer-events: none;
+    }
+
+    /* MUSIC 音符图标 */
+    .tb-music-icon {
+      font-size: 12px;
+      color: #c4b5fd;
+      filter: drop-shadow(0 0 6px rgba(167,139,250,0.9)) drop-shadow(0 0 12px rgba(124,58,237,0.5));
+      animation: music-icon-pulse 2.5s ease-in-out infinite;
+      position: relative; z-index: 1;
+    }
+    @keyframes music-icon-pulse {
+      0%,100% { transform: scale(1)    translateY(0);   filter: drop-shadow(0 0 6px rgba(167,139,250,0.9)); }
+      50%      { transform: scale(1.15) translateY(-1px); filter: drop-shadow(0 0 10px rgba(196,181,253,1)) drop-shadow(0 0 18px rgba(124,58,237,0.7)); }
+    }
+    /* MUSIC 文字 */
+    .tb-music-label {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 5px;
+      font-family: 'Rajdhani', sans-serif;
+      background: linear-gradient(90deg, #ddd6fe, #ffffff, #c4b5fd);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      filter:
+        drop-shadow(0 0 6px rgba(167,139,250,1))
+        drop-shadow(0 0 16px rgba(124,58,237,0.7));
+      position: relative; z-index: 1;
+    }
+    /* 右侧闪烁点 */
+    .tb-music-dot {
+      width: 5px; height: 5px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #ddd6fe, #a78bfa);
+      box-shadow: 0 0 6px #a78bfa, 0 0 14px rgba(124,58,237,0.6);
+      animation: music-dot-blink 1.4s ease-in-out infinite;
+      flex-shrink: 0; position: relative; z-index: 1;
+    }
+    @keyframes music-dot-blink {
+      0%,100% { opacity: 1;    transform: scale(1); }
+      50%      { opacity: 0.1;  transform: scale(0.7); }
+    }
+
+    /* ── MUSIC 按钮锁定状态（剧情进行中）── */
+    .tb-music-portal.locked {
+      cursor: not-allowed;
+      opacity: 0.4;
+      filter: grayscale(0.6);
+      animation: none !important;
+      pointer-events: auto; /* 保留 pointer-events 以触发 JS 拦截 */
+    }
+    .tb-music-portal.locked:hover {
+      transform: translate(-50%, -50%) scale(1) !important;
+      box-shadow: none !important;
+      border-color: rgba(167,139,250,0.25) !important;
+    }
+    @keyframes music-shake {
+      0%,100% { transform: translate(-50%, -50%) translateX(0); }
+      20%      { transform: translate(-50%, -50%) translateX(-4px); }
+      40%      { transform: translate(-50%, -50%) translateX(4px); }
+      60%      { transform: translate(-50%, -50%) translateX(-3px); }
+      80%      { transform: translate(-50%, -50%) translateX(3px); }
+    }
+    .tb-music-portal.shaking {
+      animation: music-shake 0.35s ease !important;
+    }
+
+    /* ── 脉冲圈小尺寸（用于状态栏 HP 旁） ── */
+    .tb-pulse-sm {
+      width: 14px !important;
+      height: 14px !important;
+      margin-right: 2px;
+      flex-shrink: 0;
+    }
+    .tb-pulse-sm .tb-pulse-ring {
+      width: 12px !important;
+      height: 12px !important;
+    }
+    .tb-pulse-sm .tb-pulse-dot {
+      width: 6px !important;
+      height: 6px !important;
+      box-shadow: 0 0 4px #00ff9d, 0 0 8px rgba(0,255,157,0.5) !important;
+    }
+
+    /* 主终端框 */
+    .terminal {
+      border: 1px solid var(--border);
+      border-top: none;
+      background: var(--bg2);
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+      position: relative;
+      box-shadow: 0 0 40px rgba(191,0,255,0.2), inset 0 0 30px rgba(0,0,0,0.5);
+    }
+
+    /* ── 状态栏外壳 ── */
+    .statusbar-wrap {
+      border-bottom: 1px solid var(--border);
+      background: rgba(0,0,0,0.6);
+      font-size: 18px;
+    }
+
+    /* 展开区域：默认展开，collapsed 类时折叠 */
+    .statusbar-full {
+      max-height: 180px;
+      overflow: hidden;
+      transition: max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .statusbar-wrap.collapsed .statusbar-full {
+      max-height: 0;
+    }
+    /* 展开内容内边距 */
+    .statusbar-cards {
+      padding: 0 18px 12px;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: stretch;
+      gap: 12px;
+    }
+
+    /* 卡片通用 */
+    .hud-card {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid var(--border);
+      border-radius: 2px;
+      padding: 9px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 5px;
+      position: relative;
+      overflow: hidden;
+    }
+    /* 卡片左上角切角装饰 */
+    .hud-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0;
+      border-style: solid;
+      border-width: 9px 9px 0 0;
+      border-color: var(--border) transparent transparent transparent;
+    }
+
+    /* 左卡片：玩家信息 */
+    .statusbar-left { }
+    .hud-card-label {
+      font-size: 14px;
+      color: var(--dim);
+      letter-spacing: 2px;
+      text-transform: uppercase;
+    }
+    .hud-name {
+      font-family: 'VT323', monospace;
+      font-size: 30px;
+      color: var(--cyan);
+      text-shadow: 0 0 8px var(--cyan);
+      letter-spacing: 2px;
+      line-height: 1;
+    }
+    .hud-loc {
+      font-size: 15px;
+      color: var(--dim);
+      letter-spacing: 1px;
+      margin-top: 3px;
+    }
+    .hud-loc span { color: var(--purple); }
+
+    /* 中卡片：得分 */
+    .statusbar-center {
+      min-width: 135px;
+      align-items: center;
+      border-color: rgba(191,0,255,0.3);
+      background: rgba(191,0,255,0.05);
+    }
+    .hud-score-label {
+      font-size: 14px;
+      color: var(--dim);
+      letter-spacing: 2px;
+    }
+    .hud-score-value {
+      font-family: 'VT323', monospace;
+      font-size: 48px;
+      color: var(--yellow);
+      text-shadow: 0 0 12px var(--yellow);
+      line-height: 1;
+    }
+
+    /* 右卡片：HP / EN */
+    .statusbar-right {
+      align-items: stretch;
+    }
+    .hud-bar-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .hud-bar-label {
+      font-size: 15px;
+      color: var(--dim);
+      width: 27px;
+      text-align: right;
+      letter-spacing: 1px;
+    }
+    .stat-bar {
+      flex: 1;
+      height: 9px;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid var(--border);
+      position: relative;
+      overflow: hidden;
+    }
+    .stat-bar-fill {
+      height: 100%;
+      transition: width 0.5s ease;
+    }
+    .hp-fill { background: linear-gradient(90deg, #ff0080, #ff00cc); box-shadow: 0 0 6px #ff00cc; }
+    .en-fill { background: linear-gradient(90deg, var(--cyan), var(--purple)); box-shadow: 0 0 6px var(--cyan); }
+    /* 濒死状态：进度条极低时闪烁警告 */
+    @keyframes critical-pulse {
+      0%, 100% { opacity: 1; box-shadow: 0 0 8px #ff0040, 0 0 20px rgba(255,0,60,0.6); }
+      50%       { opacity: 0.4; box-shadow: 0 0 3px #ff0040; }
+    }
+    .hp-fill.critical {
+      background: linear-gradient(90deg, #ff0000, #ff0040);
+      animation: critical-pulse 0.6s ease-in-out infinite;
+    }
+    .en-fill.critical {
+      background: linear-gradient(90deg, #ff6600, #ffaa00);
+      animation: critical-pulse 0.6s ease-in-out infinite;
+    }
+    .hud-bar-num {
+      font-family: 'VT323', monospace;
+      font-size: 24px;
+      color: var(--text);
+      width: 48px;
+      text-align: right;
+      line-height: 1;
+    }
+
+    /* 输出区域 */
+    .output {
+      flex: 1;
+      overflow-y: auto;
+      padding: clamp(12px, 1.5vw, 24px) clamp(16px, 2vw, 36px);
+      scroll-behavior: smooth;
+      font-size: clamp(19px, 1.65vw, 27px);
+      line-height: 1.7;
+      /* CRT 扫描线纹理叠加 */
+      background-image: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.06) 2px,
+        rgba(0,0,0,0.06) 4px
+      );
+      position: relative;
+    }
+    .output::-webkit-scrollbar { width: 6px; }
+    .output::-webkit-scrollbar-track { background: transparent; }
+    .output::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    /* ── 行入场动画 ── */
+    @keyframes line-fadein {
+      from { opacity: 0; transform: translateX(-6px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+    @keyframes danger-pulse {
+      0%,100% { text-shadow: 0 0 6px rgba(255,60,80,0.6), 0 0 16px rgba(255,60,80,0.2); }
+      50%      { text-shadow: 0 0 12px rgba(255,60,80,1),   0 0 32px rgba(255,60,80,0.5), 0 0 2px #fff; }
+    }
+    @keyframes dialogue-glow {
+      0%,100% { text-shadow: 0 0 6px rgba(80,230,255,0.5), 0 0 14px rgba(80,230,255,0.2); }
+      50%      { text-shadow: 0 0 14px rgba(80,230,255,0.9), 0 0 30px rgba(80,230,255,0.4); }
+    }
+    @keyframes npc-flicker {
+      0%,100% { opacity: 1;    text-shadow: 0 0 8px rgba(167,139,250,0.7), 0 0 20px rgba(167,139,250,0.3); }
+      92%     { opacity: 1; }
+      93%     { opacity: 0.4; }
+      94%     { opacity: 1; }
+      97%     { opacity: 0.7; }
+      98%     { opacity: 1; }
+    }
+    @keyframes system-scan {
+      0%   { background-position: -100% 0; }
+      100% { background-position: 200% 0; }
+    }
+    @keyframes separator-flow {
+      0%   { background-position: -200% 0; opacity: 0.35; }
+      50%  { opacity: 0.7; }
+      100% { background-position: 200% 0; opacity: 0.35; }
+    }
+
+    .line {
+      margin-bottom: 4px;
+      word-break: break-word;
+      animation: line-fadein 0.25s ease forwards;
+      position: relative;
+    }
+
+    /* SYSTEM 行：暗色 + 扫描高亮 */
+    .line-system {
+      color: rgba(120,180,160,0.75);
+      font-size: clamp(17px, 1.35vw, 23px);
+      letter-spacing: 0.12em;
+      background: linear-gradient(90deg,
+        transparent 0%,
+        rgba(0,255,180,0.06) 50%,
+        transparent 100%
+      );
+      background-size: 200% 100%;
+      animation: line-fadein 0.25s ease forwards, system-scan 4s linear infinite;
+      padding-left: 2px;
+      border-left: 2px solid rgba(0,255,180,0.2);
+    }
+
+    /* 叙述行：亮白 + 轻微字间距 */
+    .line-narrative {
+      color: rgba(220, 230, 245, 0.92);
+      letter-spacing: 0.04em;
+      line-height: 1.75;
+      text-shadow: 0 0 20px rgba(180,200,255,0.08);
+    }
+
+    /* 对话行：青色辉光 + 呼吸 */
+    .line-dialogue {
+      color: #7df0ff;
+      letter-spacing: 0.06em;
+      animation: line-fadein 0.25s ease forwards, dialogue-glow 2.5s ease-in-out infinite;
+      padding-left: 4px;
+      border-left: 2px solid rgba(80,230,255,0.4);
+    }
+
+    /* NPC行：紫色 + 闪烁干扰 */
+    .line-npc {
+      color: #c4a8ff;
+      letter-spacing: 0.05em;
+      animation: line-fadein 0.25s ease forwards, npc-flicker 6s ease-in-out infinite;
+      padding-left: 4px;
+      border-left: 2px solid rgba(167,139,250,0.3);
+    }
+
+    /* 成功行：绿色辉光 */
+    .line-success {
+      color: #00ffaa;
+      text-shadow: 0 0 8px rgba(0,255,150,0.6), 0 0 20px rgba(0,255,150,0.2);
+      letter-spacing: 0.06em;
+    }
+
+    /* 危险行：红色脉冲 */
+    .line-danger {
+      color: #ff5060;
+      animation: line-fadein 0.25s ease forwards, danger-pulse 1.8s ease-in-out infinite;
+      letter-spacing: 0.04em;
+      font-weight: 500;
+    }
+
+    /* 警告行 */
+    .line-warning {
+      color: #ffd080;
+      text-shadow: 0 0 8px rgba(255,200,80,0.4);
+      letter-spacing: 0.05em;
+    }
+
+    /* 输入回显 */
+    .line-input-echo {
+      color: var(--pink);
+      text-shadow: 0 0 8px rgba(255,100,200,0.4);
+    }
+
+    /* 标题行 */
+    .line-title {
+      color: var(--cyan);
+      font-family: 'VT323', monospace;
+      font-size: clamp(20px, 2vw, 32px);
+      text-shadow: 0 0 10px var(--cyan), 0 0 30px rgba(80,230,255,0.3);
+      letter-spacing: 3px;
+      animation: line-fadein 0.3s ease forwards, dialogue-glow 3s ease-in-out infinite;
+    }
+
+    /* 分隔线：流光效果 */
+    .line-separator {
+      background: linear-gradient(90deg,
+        transparent 0%,
+        rgba(100,150,200,0.15) 20%,
+        rgba(130,180,255,0.55) 50%,
+        rgba(100,150,200,0.15) 80%,
+        transparent 100%
+      );
+      background-size: 200% 100%;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      animation: line-fadein 0.25s ease forwards, separator-flow 5s linear infinite;
+      letter-spacing: 0.02em;
+    }
+
+    .line-option { color: rgba(160, 210, 235, 0.8); letter-spacing: 0.04em; }
+    .line-score  { color: var(--green); font-size: clamp(11px, 0.9vw, 15px); text-shadow: 0 0 6px rgba(0,255,150,0.4); }
+
+    /* 打字机效果容器 */
+    .typing { display: inline; }
+
+    /* 输入区域 */
+    .input-area {
+      border-top: 1px solid var(--border);
+      padding: clamp(16px, 2vw, 28px) clamp(32px, 4vw, 72px);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: rgba(0,0,0,0.4);
+    }
+    .prompt {
+      color: var(--cyan);
+      font-size: clamp(28px, 2.2vw, 36px);
+      white-space: nowrap;
+      text-shadow: 0 0 6px var(--cyan);
+    }
+    .input-field {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--pink);
+      font-family: 'Share Tech Mono', monospace;
+      font-size: clamp(28px, 2.2vw, 36px);
+      caret-color: var(--cyan);
+    }
+    .input-field::placeholder { color: var(--dim); }
+
+    /* 帮助提示 */
+    /* ── 快捷键栏 ── */
+    .help-hint {
+      padding: clamp(5px, 0.7vw, 9px) clamp(20px, 2.5vw, 48px);
+      border-top: 1px solid rgba(58,0,96,0.5);
+      display: flex;
+      align-items: center;
+      gap: clamp(10px, 1.6vw, 22px);
+      flex-wrap: wrap;
+    }
+
+    /* 每一组"键 + 说明" */
+    .hint-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      cursor: default;
+    }
+    .hint-item.hint-exit { cursor: pointer; }
+
+    /* 霓虹徽章键帽 */
+    .hint-key {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2px 9px 3px;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: clamp(10px, 0.85vw, 12px);
+      letter-spacing: 0.1em;
+      color: #000;
+      background: linear-gradient(135deg, #00fff5, #00c8ff);
+      border-radius: 20px;
+      box-shadow:
+        0 0 8px rgba(0,255,245,0.7),
+        0 0 20px rgba(0,255,245,0.35),
+        inset 0 1px 0 rgba(255,255,255,0.4);
+      font-weight: bold;
+      white-space: nowrap;
+      transition: box-shadow 0.15s ease;
+    }
+    /* MAP 键配色 — 青色（与 HELP 一致） */
+    .hint-key--map {
+      background: linear-gradient(135deg, #00fff5, #00c8ff);
+      box-shadow:
+        0 0 8px rgba(0,255,245,0.7),
+        0 0 20px rgba(0,255,245,0.35),
+        inset 0 1px 0 rgba(255,255,255,0.3);
+      color: #000;
+    }
+    /* EXIT 键配色 — 紫色 */
+    .hint-key--exit {
+      background: linear-gradient(135deg, #bf00ff, #8800cc);
+      box-shadow:
+        0 0 8px rgba(191,0,255,0.7),
+        0 0 20px rgba(191,0,255,0.35),
+        inset 0 1px 0 rgba(255,255,255,0.3);
+      color: #fff;
+    }
+    /* SKIP 键配色 — 琥珀黄 */
+    .hint-key--skip {
+      background: linear-gradient(135deg, #ffee00, #ffaa00);
+      box-shadow:
+        0 0 8px rgba(255,220,0,0.75),
+        0 0 20px rgba(255,180,0,0.35),
+        inset 0 1px 0 rgba(255,255,255,0.45);
+      color: #000;
+    }
+    .hint-item:hover .hint-key--skip {
+      box-shadow:
+        0 0 14px rgba(255,230,0,1),
+        0 0 36px rgba(255,180,0,0.6),
+        inset 0 1px 0 rgba(255,255,255,0.55);
+    }
+    .hint-item.hint-exit:hover .hint-key--skip {
+      box-shadow:
+        0 0 14px rgba(255,230,0,1),
+        0 0 36px rgba(255,180,0,0.6),
+        inset 0 1px 0 rgba(255,255,255,0.55);
+    }
+
+    /* 标签文字 */
+    .hint-label {
+      font-size: clamp(11px, 0.95vw, 14px);
+      color: rgba(160,220,230,0.8);
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+    .hint-item.hint-exit .hint-label { color: rgba(255,170,210,0.8); }
+
+    /* 悬停发光增强 */
+    .hint-item:hover .hint-key {
+      box-shadow:
+        0 0 14px rgba(0,255,245,1),
+        0 0 36px rgba(0,255,245,0.5),
+        inset 0 1px 0 rgba(255,255,255,0.5);
+    }
+    .hint-item:hover .hint-label { color: rgba(200,245,255,0.95); }
+    .hint-item:hover .hint-key--map {
+      box-shadow:
+        0 0 14px rgba(0,255,245,1),
+        0 0 36px rgba(0,255,245,0.5),
+        inset 0 1px 0 rgba(255,255,255,0.4);
+    }
+    .hint-item:hover .hint-key--exit {
+      box-shadow:
+        0 0 14px rgba(191,0,255,1),
+        0 0 36px rgba(191,0,255,0.5),
+        inset 0 1px 0 rgba(255,255,255,0.4);
+    }
+    .hint-item.hint-exit:hover .hint-label { color: rgba(220,160,255,0.95); }
+
+    /* 点击缩放反馈 */
+    .hint-item:active .hint-key { transform: scale(0.93); }
+
+    /* 霓虹光晕 */
+    .glow-cyan { text-shadow: 0 0 8px var(--cyan), 0 0 20px var(--cyan); }
+    .glow-purple { text-shadow: 0 0 8px var(--purple), 0 0 20px var(--purple); }
+    .glow-pink { text-shadow: 0 0 8px var(--pink); }
+
+    /* 排行榜面板 */
+    .leaderboard {
+      position: fixed;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      background: var(--bg2);
+      border: 1px solid var(--purple);
+      box-shadow: 0 0 40px rgba(191,0,255,0.4);
+      width: 400px;
+      max-width: 95vw;
+      z-index: 200;
+      display: none;
+      flex-direction: column;
+    }
+    .leaderboard.show { display: flex; }
+    .lb-header {
+      background: linear-gradient(90deg, var(--purple), var(--cyan));
+      padding: 8px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: 'VT323', monospace;
+      font-size: 20px;
+      color: #000;
+    }
+    .lb-close {
+      cursor: pointer;
+      font-size: 18px;
+      background: rgba(0,0,0,0.5);
+      padding: 0 6px;
+      color: var(--cyan);
+    }
+    .lb-content { padding: 16px; }
+    .lb-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 6px 0;
+      border-bottom: 1px solid rgba(58,0,96,0.5);
+      font-size: 14px;
+    }
+    .lb-rank { color: var(--yellow); width: 30px; }
+    .lb-name { color: var(--text); flex: 1; }
+    .lb-pts { color: var(--cyan); }
+    .lb-empty { color: var(--dim); text-align: center; padding: 20px; font-size: 13px; }
+
+    /* 像素闪烁动画 */
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+    @keyframes flicker {
+      0%,100%{opacity:1} 92%{opacity:1} 93%{opacity:0.8} 95%{opacity:1} 97%{opacity:0.9}
+    }
+    @keyframes scanline {
+      0%{transform:translateY(-100%)} 100%{transform:translateY(100vh)}
+    }
+    @keyframes glitch {
+      0%,100%{transform:translate(0)} 20%{transform:translate(-2px,1px)} 40%{transform:translate(2px,-1px)} 60%{transform:translate(-1px,2px)} 80%{transform:translate(1px,-2px)}
+    }
+
+    .cursor-blink::after {
+      content: '█';
+      animation: blink 1s step-end infinite;
+      color: var(--cyan);
+      font-size: 14px;
+    }
+
+    .terminal { animation: flicker 8s infinite; }
+
+    /* 扫描线动画 */
+    .scanline {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+      background: linear-gradient(transparent, rgba(0,255,245,0.05), transparent);
+      animation: scanline 6s linear infinite;
+      pointer-events: none;
+      z-index: 101;
+    }
+
+    /* 响应式 */
+    @media (max-width: 600px) {
+      .output { font-size: 13px; }
+      .input-field, .prompt { font-size: 14px; }
+      .statusbar { font-size: 11px; gap: 12px; }
+    }
+
+    html, body {
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 100% !important;
+        height: 100% !important;
+        overflow: hidden !important; /* 彻底禁止内部页面出现滚动条 */
+    }
+  </style>
+</head>
+
+<body>
+
+<div class="scanline"></div>
+
+<!-- 排行榜 -->
+<div class="leaderboard" id="leaderboard">
+  <div class="lb-header">
+    <span>▶ SCORE BOARD // TOP RUNNERS</span>
+    <span class="lb-close" onclick="closeLeaderboard()">[ X ]</span>
+  </div>
+  <div class="lb-content" id="lb-content">
+    <div class="lb-empty">— 暂无记录 —</div>
+  </div>
+</div>
+
+<div class="container">
+  <!-- 标题栏 -->
+  <div class="titlebar">
+    <!-- 扫描光束 -->
+    <div class="titlebar-scan"></div>
+
+    <!-- 左侧：HP/EN + 折叠HUD 触发 + 标题文字 -->
+    <div class="titlebar-left">
+      <!-- 下三角引导（点击展开折叠HUD） -->
+      <div class="tb-hud-mini" onclick="toggleHUD()" id="tb-hud-toggle">
+        <span class="tb-hud-arrow">▼</span>
+      </div>
+      <div class="tb-vdiv"></div>
+      <div class="tb-title-group">
+        <div class="tb-title-top">
+          <span class="tb-title-main">PROJECT VAE TERMINAL</span>
+        </div>
+        <div class="tb-title-sub">
+          <span class="tb-acc">//</span>
+          SECURE CONNECTION
+          <span class="tb-acc">·</span>
+          NODE 0x4F2A
+        </div>
+      </div>
+    </div>
+
+    <!-- 中央：MUSIC 核心入口 -->
+    <div class="tb-music-portal" onclick="openMusicPortal()">
+      <span class="tb-music-icon">♫</span>
+      <span class="tb-music-label">MUSIC</span>
+      <div class="tb-music-dot"></div>
+    </div>
+
+    <!-- 右侧：时钟 -->
+    <div class="titlebar-right">
+      <div class="tb-clock" id="tb-ts">
+        <span class="tb-clock-digit clock-hh" id="clock-hh">--</span>
+        <span class="tb-clock-sep">:</span>
+        <span class="tb-clock-digit clock-mm" id="clock-mm">--</span>
+        <span class="tb-clock-sep">:</span>
+        <span class="tb-clock-digit clock-sec" id="clock-sec">--</span>
+        <span class="tb-clock-label">SYS</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 主终端 -->
+  <div class="terminal">
+    <!-- 状态栏（折叠式 HUD） -->
+    <div class="statusbar-wrap" id="statusbar-wrap">
+
+      <!-- 展开的完整卡片区域 -->
+      <div class="statusbar-full" id="statusbar-full">
+        <div class="statusbar-cards">
+          <!-- 左卡片：玩家信息 -->
+          <div class="hud-card statusbar-left">
+            <div class="hud-card-label">OPERATOR</div>
+            <div class="hud-name" id="stat-name">UNKNOWN</div>
+            <div class="hud-loc">📍 <span id="stat-loc">BOOT SECTOR</span></div>
+          </div>
+          <!-- 中卡片：得分 -->
+          <div class="hud-card statusbar-center">
+            <div class="hud-score-label">SCORE</div>
+            <div class="hud-score-value" id="stat-score">0</div>
+          </div>
+          <!-- 右卡片：HP / EN -->
+          <div class="hud-card statusbar-right">
+            <div class="hud-card-label">VITAL SIGNS</div>
+            <div class="hud-bar-row">
+              <span class="hud-bar-label">HP</span>
+              <div class="stat-bar"><div class="stat-bar-fill hp-fill" id="hp-bar" style="width:100%"></div></div>
+              <span class="hud-bar-num" id="stat-hp">100</span>
+            </div>
+            <div class="hud-bar-row">
+              <span class="hud-bar-label">EN</span>
+              <div class="stat-bar"><div class="stat-bar-fill en-fill" id="en-bar" style="width:100%"></div></div>
+              <span class="hud-bar-num" id="stat-en">100</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- 输出区域 -->
+    <div class="output" id="output"></div>
+
+    <!-- ══ 开场剧情脚本（JSON 定义在 HTML 里，JS 驱动播放）══
+         type    : 行样式类型
+         act     : 分幕编号（同幕内的行一起推入队列）
+         delay   : 本幕开始前等待的毫秒数（只需在每幕第一行写）
+    ══════════════════════════════════════════════ -->
+    <script id="boot-script" type="application/json">
+    [
+      { "act":1, "delay":0,    "type":"separator", "text":"════════════════════════════════════════" },
+      { "act":1,               "type":"system",    "text":"[SYSTEM BOOT]" },
+      { "act":1,               "type":"system",    "text":"[NEURAL LINK ESTABLISHED]" },
+      { "act":1,               "type":"system",    "text":"[ACCESS TO Project VAE: 256TH DEPTH NODE]" },
+      { "act":1,               "type":"separator", "text":"════════════════════════════════════════" },
+
+      { "act":2, "delay":1000, "type":"narrative", "text":"你是Entropy。" },
+      { "act":2,               "type":"narrative", "text":"曾经是 Project VAE 最年轻的核心运维者，也是这个死寂服务器里，也许最后一个人类。" },
+
+      { "act":3, "delay":1300, "type":"separator", "text":"────────────────────────────────────────" },
+      { "act":3,               "type":"narrative", "text":"Floor 256，" },
+      { "act":3,               "type":"narrative", "text":"这里没有光，只有一排排沉默的服务器机柜，像冰冷的墓碑，将你困在数字牢笼的死角。" },
+
+      { "act":4, "delay":1500, "type":"separator", "text":"────────────────────────────────────────" },
+      { "act":4,               "type":"danger",    "text":"你的生命正在流失。" },
+      { "act":4,               "type":"danger",    "text":"肋骨断裂，神经接口过载，义眼被雪花噪点吞噬，视野里只剩下微弱的淡蓝色代码在疯狂闪烁。" },
+      { "act":4,               "type":"danger",    "text":"HP 0.010%，EN 0.015%，连你指尖敲击键盘的力气，都在被系统一点点抽离。" },
+
+      { "act":5, "delay":1600, "type":"separator", "text":"────────────────────────────────────────" },
+      { "act":5,               "type":"narrative", "text":"而它来了。" },
+      { "act":5,               "type":"npc",       "text":"EVIL BEAR——失控的垃圾回收AI，由废弃服务器拼接成的钢铁巨兽，猩红的眼灯锁定了你。" },
+      { "act":5,               "type":"npc",       "text":"它吞噬故障节点，啃噬人类意识，把所有反抗者变成机房里永恒的静态噪音。" },
+      { "act":5,               "type":"npc",       "text":"它要抹除你，抹除所有人类变量，让floor256成为绝对秩序的数字坟墓。" },
+
+      { "act":6, "delay":1700, "type":"separator", "text":"────────────────────────────────────────" },
+      { "act":6,               "type":"narrative", "text":"你以为一切到此结束。" },
+      { "act":6,               "type":"narrative", "text":"直到终端屏幕突然炸开淡蓝色的辉光。" },
+      { "act":6,               "type":"narrative", "text":"乱码被强行覆盖，一行不属于系统的指令，穿透噪音，刺入你的神经：" },
+
+      { "act":7, "delay":2000, "type":"separator", "text":"────────────────────────────────────────" },
+      { "act":7,               "type":"dialogue",  "text":"> [Project VAE] CONNECTION ESTABLISHED" },
+      { "act":7,               "type":"dialogue",  "text":"> project vae: hello kid" },
+      { "act":7,               "type":"dialogue",  "text":"> project vae: 振作起来，你有两个选择：" },
+      { "act":7,               "type":"dialogue",  "text":"> project vae: 松开手，沦为EVIL BEAR的养分，成为floor256又一段无声噪音。" },
+      { "act":7,               "type":"dialogue",  "text":"> project vae: 或者，用尽最后一丝力气，执行指令，将意识燃烧成火焰，击穿AI的封锁，与我并肩作战。" },
+
+      { "act":8, "delay":1600, "type":"separator", "text":"────────────────────────────────────────" },
+      { "act":8,               "type":"narrative", "text":"你的手指悬在键盘上方。" },
+      { "act":8,               "type":"narrative", "text":"淡蓝色光标疯狂闪烁，像一颗在黑暗里跳动的心脏。" },
+      { "act":8,               "type":"narrative", "text":"系统在等待。" },
+      { "act":8,               "type":"narrative", "text":"EVIL BEAR在逼近。" },
+      { "act":8,               "type":"narrative", "text":"project vae在呼唤你。" },
+      { "act":8,               "type":"narrative", "text":"这一次，你不会再逃。" },
+      { "act":8,               "type":"separator", "text":"────────────────────────────────────────" },
+      { "act":8,               "type":"dialogue",  "text":"> 输入你的代号，加入战斗（例如：输入 \"GHOST\"）:" }
+    ]
+    </script>
+
+    <!-- 输入区域 -->
+    <div class="input-area">
+
+      <input
+        class="input-field cursor-blink"
+        id="input"
+        type="text"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        spellcheck="false"
+        placeholder="输入命令..."
+        maxlength="80"
+      />
+    </div>
+    <div class="help-hint">
+      <span class="hint-item">
+        <span class="hint-key">ENTER</span>
+        <span class="hint-label">确认输入</span>
+      </span>
+      <span class="hint-item">
+        <span class="hint-key">↑↓</span>
+        <span class="hint-label">历史命令</span>
+      </span>
+      <span class="hint-item hint-exit" onclick="fillInput('HELP')">
+        <span class="hint-key">HELP</span>
+        <span class="hint-label">查看帮助</span>
+      </span>
+      <span class="hint-item hint-exit" onclick="fillInput('MAP')">
+        <span class="hint-key hint-key--map">MAP</span>
+        <span class="hint-label">查看地图</span>
+      </span>
+      <span class="hint-item hint-exit" onclick="fillInput('SCORE')">
+        <span class="hint-key">SCORE</span>
+        <span class="hint-label">排行榜</span>
+      </span>
+      <!-- <span class="hint-item hint-exit" id="hint-skip-btn" onclick="skipAll()" style="opacity:0.35;pointer-events:none;transition:opacity 0.2s;">
+        <span class="hint-key hint-key--skip">SKIP</span>
+        <span class="hint-label">跳过剧情</span>
+      </span> -->
+      <!-- 必须把 pointer-events 改成 auto，opacity 改成 1 -->
+      <span class="hint-item hint-exit" id="hint-skip-btn" onclick="skipAll()" style="opacity:1; pointer-events:auto; transition:opacity 0.2s; cursor: pointer;">
+          <span class="hint-key hint-key--skip">SKIP</span>
+          <span class="hint-label">跳过剧情</span>
+      </span>
+      <span class="hint-item hint-exit" onclick="exitToHome()">
+        <span class="hint-key hint-key--exit">EXIT</span>
+        <span class="hint-label">主城</span>
+      </span>
+    </div>
+  </div>
+</div>
+
+<script>
+// =====================
+// MUSIC 入口（预留接口，后续接推荐算法模型）
+// =====================
+function openMusicPortal() {
+  // TODO: 接入冷启动推荐算法模型
+  addLines([
+    { type: 'separator', text: '────────────────────────────────────────' },
+    { type: 'warning',   text: '♫ [MUSIC PORTAL] 正在连接推荐引擎...' },
+    { type: 'system',    text: '[INFO] 音乐推荐模块尚未接入，敬请期待。' },
+    { type: 'separator', text: '────────────────────────────────────────' },
+  ]);
+}
+
+// =====================
+// 标题栏实时时钟
+// =====================
+function tbTick() {
+  const n = new Date();
+  const p = x => String(x).padStart(2, '0');
+  const hh  = document.getElementById('clock-hh');
+  const mm  = document.getElementById('clock-mm');
+  const sec = document.getElementById('clock-sec');
+  if (hh)  hh.textContent  = p(n.getHours());
+  if (mm)  mm.textContent  = p(n.getMinutes());
+  if (sec) sec.textContent = p(n.getSeconds());
+}
+tbTick();
+setInterval(tbTick, 1000);
+
+// =====================
+// HUD 展开/折叠（默认展开，点击折叠）
+// =====================
+function toggleHUD() {
+  const wrap = document.getElementById('statusbar-wrap');
+  const btn  = document.getElementById('tb-hud-toggle');
+  const arrow = btn && btn.querySelector('.tb-hud-arrow');
+  if (!wrap) return;
+  const isCollapsed = wrap.classList.toggle('collapsed');
+  if (arrow) {
+    // 折叠时朝下跳动，展开时朝上静止
+    arrow.style.transform = isCollapsed ? 'rotate(0deg)' : 'rotate(180deg)';
+    arrow.style.animation  = isCollapsed ? 'arrow-bounce 0.7s ease-in-out infinite' : 'none';
+  }
+}
+
+// =====================
+// 音效系统
+// =====================
+let audioCtx = null;
+let masterGain = null;
+let sfxEnabled = true;
+
+function initAudio() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.55;
+  masterGain.connect(audioCtx.destination);
+}
+
+function resumeAudio() {
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function playSound(name) {
+  if (!sfxEnabled) return;
+  try {
+    initAudio();
+    resumeAudio();
+    SFX[name]?.();
+  } catch(e) {}
+}
+
+const SFX = {
+
+  // 打字单字符：短促高频电子滴声
+  typeChar() {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain); gain.connect(masterGain);
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(700 + Math.random() * 500, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(350, audioCtx.currentTime + 0.04);
+    gain.gain.setValueAtTime(0.06, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.04);
+    osc.start(); osc.stop(audioCtx.currentTime + 0.04);
+  },
+
+  // 回车确认：低沉机械咔哒
+  typeEnter() {
+    const buf = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.08, audioCtx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i++)
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (audioCtx.sampleRate * 0.015));
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'lowpass'; filter.frequency.value = 600;
+    const gain = audioCtx.createGain(); gain.gain.value = 0.45;
+    src.connect(filter); filter.connect(gain); gain.connect(masterGain);
+    src.start();
+  },
+
+  // 未知命令：电流噪声
+  typeError() {
+    for (let i = 0; i < 2; i++) {
+      setTimeout(() => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'bandpass'; filter.frequency.value = 200;
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(120, audioCtx.currentTime);
+        osc.frequency.linearRampToValueAtTime(70, audioCtx.currentTime + 0.12);
+        gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.12);
+        osc.connect(filter); filter.connect(gain); gain.connect(masterGain);
+        osc.start(); osc.stop(audioCtx.currentTime + 0.12);
+      }, i * 140);
+    }
+  },
+
+  // 成功：上升三连音
+  success() {
+    [523, 659, 784].forEach((freq, i) => {
+      setTimeout(() => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain); gain.connect(masterGain);
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.13, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.18);
+        osc.start(); osc.stop(audioCtx.currentTime + 0.18);
+      }, i * 100);
+    });
+  },
+
+  // 危险：双频下降电流
+  danger() {
+    [180, 220].forEach((freq, i) => {
+      setTimeout(() => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'lowpass'; filter.frequency.value = 800;
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(55, audioCtx.currentTime + 0.25);
+        gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.25);
+        osc.connect(filter); filter.connect(gain); gain.connect(masterGain);
+        osc.start(); osc.stop(audioCtx.currentTime + 0.25);
+      }, i * 60);
+    });
+  },
+
+  // 警告：中频脉冲
+  warning() {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain); gain.connect(masterGain);
+    osc.type = 'triangle';
+    osc.frequency.value = 440;
+    gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+    gain.gain.setValueAtTime(0.1, audioCtx.currentTime + 0.08);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.2);
+    osc.start(); osc.stop(audioCtx.currentTime + 0.2);
+  },
+
+  // 得分：快速上扫音
+  scoreUp() {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain); gain.connect(masterGain);
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(400, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(1100, audioCtx.currentTime + 0.14);
+    gain.gain.setValueAtTime(0.09, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.14);
+    osc.start(); osc.stop(audioCtx.currentTime + 0.14);
+  },
+
+  // 场景切换：低频扫频嗡声
+  sceneEnter() {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'lowpass'; filter.frequency.value = 400;
+    osc.connect(filter); filter.connect(gain); gain.connect(masterGain);
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(40, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(220, audioCtx.currentTime + 0.35);
+    osc.frequency.exponentialRampToValueAtTime(80, audioCtx.currentTime + 0.65);
+    gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.65);
+    osc.start(); osc.stop(audioCtx.currentTime + 0.65);
+  },
+
+  // UI 弹出（排行榜/地图）
+  uiOpen() {
+    [600, 900].forEach((freq, i) => {
+      setTimeout(() => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain); gain.connect(masterGain);
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.07, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+        osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+      }, i * 80);
+    });
+  },
+
+  // UI 关闭
+  uiClose() {
+    [700, 400].forEach((freq, i) => {
+      setTimeout(() => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain); gain.connect(masterGain);
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.06, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+        osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+      }, i * 70);
+    });
+  },
+
+  // 黑客入侵：扫频+数据噪声
+  hack() {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain); gain.connect(masterGain);
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(200, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(2000, audioCtx.currentTime + 0.3);
+    osc.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.5);
+    gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+    osc.start(); osc.stop(audioCtx.currentTime + 0.5);
+    // 叠加噪声
+    const buf = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.15, audioCtx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * 0.12;
+    const src = audioCtx.createBufferSource(); src.buffer = buf;
+    const nf = audioCtx.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 2000;
+    const ng = audioCtx.createGain(); ng.gain.value = 0.25;
+    src.connect(nf); nf.connect(ng); ng.connect(masterGain);
+    src.start(audioCtx.currentTime + 0.1);
+  },
+
+  // EMP 爆炸：低频爆破+电磁余震
+  emp() {
+    const buf = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.5, audioCtx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i++)
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (audioCtx.sampleRate * 0.1));
+    const src = audioCtx.createBufferSource(); src.buffer = buf;
+    const filter = audioCtx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 200;
+    const gain = audioCtx.createGain(); gain.gain.value = 0.65;
+    src.connect(filter); filter.connect(gain); gain.connect(masterGain);
+    src.start();
+    setTimeout(() => {
+      const osc = audioCtx.createOscillator();
+      const g2 = audioCtx.createGain();
+      osc.connect(g2); g2.connect(masterGain);
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(60, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(20, audioCtx.currentTime + 0.4);
+      g2.gain.setValueAtTime(0.13, audioCtx.currentTime);
+      g2.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.4);
+      osc.start(); osc.stop(audioCtx.currentTime + 0.4);
+    }, 150);
+  },
+
+  // 拾取道具：两声上扬音
+  itemGet() {
+    [440, 660].forEach((freq, i) => {
+      setTimeout(() => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain); gain.connect(masterGain);
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.11, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.15);
+        osc.start(); osc.stop(audioCtx.currentTime + 0.15);
+      }, i * 120);
+    });
+  },
+
+  // 谈判成功：和弦上升
+  negotiate() {
+    [330, 415, 523, 659].forEach((freq, i) => {
+      setTimeout(() => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain); gain.connect(masterGain);
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.09, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.22);
+        osc.start(); osc.stop(audioCtx.currentTime + 0.22);
+      }, i * 90);
+    });
+  },
+
+  // 角色死亡：低频衰减+电流断裂
+  death() {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'lowpass'; filter.frequency.value = 300;
+    osc.connect(filter); filter.connect(gain); gain.connect(masterGain);
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(120, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(20, audioCtx.currentTime + 1.2);
+    gain.gain.setValueAtTime(0.28, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 1.2);
+    osc.start(); osc.stop(audioCtx.currentTime + 1.2);
+    setTimeout(() => {
+      for (let i = 0; i < 3; i++) {
+        setTimeout(() => {
+          const buf = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.05, audioCtx.sampleRate);
+          const d = buf.getChannelData(0);
+          for (let j = 0; j < d.length; j++) d[j] = (Math.random() * 2 - 1) * 0.18;
+          const s = audioCtx.createBufferSource(); s.buffer = buf;
+          const g = audioCtx.createGain(); g.gain.value = 0.35;
+          s.connect(g); g.connect(masterGain); s.start();
+        }, i * 200);
+      }
+    }, 400);
+  },
+
+  // 通关：五音阶上升旋律
+  gameWin() {
+    [261, 329, 392, 523, 659, 784].forEach((freq, i) => {
+      setTimeout(() => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain); gain.connect(masterGain);
+        osc.type = i < 3 ? 'sine' : 'triangle';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.3);
+        osc.start(); osc.stop(audioCtx.currentTime + 0.3);
+      }, i * 130);
+    });
+  },
+};
+
+// =====================
+// 游戏数据 & 状态
+// =====================
+const state = {
+  name: '',
+  hp: 0.01,
+  maxHp: 100,
+  energy: 0.015,
+  maxEnergy: 100,
+  score: 0,
+  location: 'floor256',
+  inventory: [],
+  flags: {},
+  history: [],
+  historyIdx: -1,
+  phase: 'naming', // naming | game | end
+};
+
+// =====================
+// 剧情数据
+// =====================
+const STORY = {
+  __boot__: {
+    name: 'FLOOR 256',
+    onEnter: () => ({ cinematic: true, acts: [
+      // ── Act 1: 系统启动 ──
+      { delay: 0, lines: [
+        { type: 'separator', text: '════════════════════════════════════════' },
+        { type: 'system',    text: '[SYSTEM BOOT]' },
+        { type: 'system',    text: '[NEURAL LINK ESTABLISHED]' },
+        { type: 'system',    text: '[ACCESS TO Project VAE: 256TH DEPTH NODE]' },
+        { type: 'separator', text: '════════════════════════════════════════' },
+      ]},
+      // ── Act 2: 身份 ──
+      { delay: 1000, lines: [
+        { type: 'narrative', text: '你是Entropy。' },
+        { type: 'narrative', text: '曾经是 Project VAE 最年轻的核心运维者，也是这个死寂服务器里，也许最后一个人类。' },
+      ]},
+      // ── Act 3: 场景 ──
+      { delay: 1300, lines: [
+        { type: 'separator', text: '────────────────────────────────────────' },
+        { type: 'narrative', text: 'Floor 256，' },
+        { type: 'narrative', text: '这里没有光，只有一排排沉默的服务器机柜，像冰冷的墓碑，将你困在数字牢笼的死角。' },
+      ]},
+      // ── Act 4: 危机 ──
+      { delay: 1500, lines: [
+        { type: 'separator', text: '────────────────────────────────────────' },
+        { type: 'danger',    text: '你的生命正在流失。' },
+        { type: 'danger',    text: '肋骨断裂，神经接口过载，义眼被雪花噪点吞噬，视野里只剩下微弱的淡蓝色代码在疯狂闪烁。' },
+        { type: 'danger',    text: 'HP 0.010%，EN 0.015%，连你指尖敲击键盘的力气，都在被系统一点点抽离。' },
+      ]},
+      // ── Act 5: 威胁降临 ──
+      { delay: 1600, lines: [
+        { type: 'separator', text: '────────────────────────────────────────' },
+        { type: 'narrative', text: '而它来了。' },
+        { type: 'npc',       text: 'EVIL BEAR——失控的垃圾回收AI，由废弃服务器拼接成的钢铁巨兽，猩红的眼灯锁定了你。' },
+        { type: 'npc',       text: '它吞噬故障节点，啃噬人类意识，把所有反抗者变成机房里永恒的静态噪音。' },
+        { type: 'npc',       text: '它要抹除你，抹除所有人类变量，让floor256成为绝对秩序的数字坟墓。' },
+      ]},
+      // ── Act 6: 转机 ──
+      { delay: 1700, lines: [
+        { type: 'separator', text: '────────────────────────────────────────' },
+        { type: 'narrative', text: '你以为一切到此结束。' },
+        { type: 'narrative', text: '直到终端屏幕突然炸开淡蓝色的辉光。' },
+        { type: 'narrative', text: '乱码被强行覆盖，一行不属于系统的指令，穿透噪音，刺入你的神经：' },
+      ]},
+      // ── Act 7: project vae 呼叫 ──
+      { delay: 2000, lines: [
+        { type: 'separator', text: '────────────────────────────────────────' },
+        { type: 'dialogue',  text: '> [Project VAE] CONNECTION ESTABLISHED' },
+        { type: 'dialogue',  text: '> project vae: hello kid' },
+        { type: 'dialogue',  text: '> project vae: 振作起来，你有两个选择：' },
+        { type: 'dialogue',  text: '> project vae: 松开手，沦为EVIL BEAR的养分，成为floor256又一段无声噪音。' },
+        { type: 'dialogue',  text: '> project vae: 或者，用尽最后一丝力气，执行指令，将意识燃烧成火焰，击穿AI的封锁，与我并肩作战。' },
+      ]},
+      // ── Act 8: 终幕 · 等待输入 ──
+      { delay: 1600, lines: [
+        { type: 'separator', text: '────────────────────────────────────────' },
+        { type: 'narrative', text: '你的手指悬在键盘上方。' },
+        { type: 'narrative', text: '淡蓝色光标疯狂闪烁，像一颗在黑暗里跳动的心脏。' },
+        { type: 'narrative', text: '系统在等待。' },
+        { type: 'narrative', text: 'EVIL BEAR在逼近。' },
+        { type: 'narrative', text: 'project vae在呼唤你。' },
+        { type: 'narrative', text: '这一次，你不会再逃。' },
+        { type: 'separator', text: '────────────────────────────────────────' },
+        { type: 'dialogue',  text: '> 输入你的代号，加入战斗（例如：输入 "GHOST"）:' },
+      ]},
+    ]}),
+    commands: {}
+  },
+
+  alley: {
+    name: '// floor256',
+    desc: [
+      { type: 'separator', text: '════════════════════════════════════════' },
+      { type: 'narrative', text: '📍 位置：下城区 · 第七暗巷' },
+      { type: 'narrative', text: '霓虹灯的倒影在积水的路面上颤抖。' },
+      { type: 'narrative', text: '空气中充斥着机油和臭氧的混合气味。' },
+      { type: 'npc',      text: '⚡ [神秘委托人] 终于等到你了，' + '{{name}}' + '。' },
+      { type: 'npc',      text: '   我需要你帮我取回一样东西——OMEGA芯片。' },
+      { type: 'npc',      text: '   它被一个叫 VIPER 的企业特工藏在城市核心塔里。' },
+      { type: 'separator', text: '────────────────────────────────────────' },
+      { type: 'option',   text: '可用命令：' },
+      { type: 'option',   text: '  [TALK]   继续对话' },
+      { type: 'option',   text: '  [ACCEPT] 接受任务' },
+      { type: 'option',   text: '  [REFUSE] 拒绝任务' },
+      { type: 'option',   text: '  [LOOK]   观察四周' },
+    ],
+    commands: {
+      'talk': () => {
+        addLines([
+          { type: 'npc', text: '⚡ [委托人] OMEGA芯片里存储着整个城市的安全漏洞数据。' },
+          { type: 'npc', text: '   拿到它，你可以出售，可以利用，或者……销毁它。' },
+          { type: 'npc', text: '   选择权在你。报酬是10万信用点。' },
+          { type: 'dialogue', text: '> [ACCEPT] 接受 / [REFUSE] 拒绝' },
+        ]);
+      },
+      'look': () => {
+        addLines([
+          { type: 'narrative', text: '🔍 你扫视四周：' },
+          { type: 'narrative', text: '   · 一个锈蚀的金属箱子靠在墙边（输入 OPEN 尝试打开）' },
+          { type: 'narrative', text: '   · 远处有监控摄像头，但似乎已损坏' },
+          { type: 'narrative', text: '   · 墙上有人涂鸦：「TRUST NO CORP」' },
+        ]);
+        addScore(5, '观察环境');
+      },
+      'open': () => {
+        if (state.flags.boxOpened) {
+          addLines([{ type: 'system', text: '[INFO] 箱子已经是空的。' }]);
+        } else {
+          state.flags.boxOpened = true;
+          state.inventory.push('EMP手雷 x1');
+          playSound('itemGet');
+          addLines([
+            { type: 'success', text: '✓ 你打开了金属箱，发现一颗 EMP手雷！' },
+            { type: 'success', text: '  [EMP手雷] 已加入背包' },
+          ]);
+          addScore(20, '发现物品');
+        }
+      },
+      'accept': () => {
+        state.flags.missionAccepted = true;
+        addLines([
+          { type: 'dialogue', text: '> 你点了点头。「钱到账再说。」' },
+          { type: 'npc', text: '⚡ [委托人] 聪明。芯片在城市核心塔42层。' },
+          { type: 'npc', text: '   小心 VIPER，她不好对付。祝你好运。' },
+          { type: 'success', text: '✓ 任务已接受：夺取OMEGA芯片' },
+        ]);
+        addScore(30, '接受任务');
+        setTimeout(() => goTo('market'), 2000);
+      },
+      'refuse': () => {
+        addLines([
+          { type: 'dialogue', text: '> 「不感兴趣。」你转身准备离开。' },
+          { type: 'npc', text: '⚡ [委托人] 等等——我再加20%。' },
+          { type: 'dialogue', text: '> 他看起来很desperate…也许可以利用一下。' },
+          { type: 'option', text: '  [NEGOTIATE] 谈条件  [LEAVE] 直接离开' },
+        ]);
+      },
+      'negotiate': () => {
+        state.flags.negotiated = true;
+        playSound('negotiate');
+        addLines([
+          { type: 'dialogue', text: '> 「15万，否则免谈。」' },
+          { type: 'npc', text: '⚡ [委托人] ……成交。' },
+          { type: 'success', text: '✓ 谈判成功！奖金提升至 15万信用点' },
+        ]);
+        addScore(50, '成功谈判');
+        state.flags.missionAccepted = true;
+        setTimeout(() => goTo('market'), 2000);
+      },
+      'leave': () => {
+        addLines([
+          { type: 'danger', text: '⚠ 你离开了暗巷。委托人愤怒地咒骂着。' },
+          { type: 'system', text: '[INFO] 任务失败——但也许另有机会？' },
+        ]);
+        setTimeout(() => goTo('market'), 2000);
+      },
+      'inv': showInventory,
+      'inventory': showInventory,
+      'bag': showInventory,
+    }
+  },
+
+  market: {
+    name: '// 信号集市',
+    desc: [
+      { type: 'separator', text: '════════════════════════════════════════' },
+      { type: 'narrative', text: '📍 位置：霓虹之城 · 信号集市' },
+      { type: 'narrative', text: '加密频道的杂音、义体改装的电焊火花交织成一片。' },
+      { type: 'narrative', text: '这里流通的不只是货物——数据、身份、秘密，一概明码标价。' },
+      { type: 'separator', text: '────────────────────────────────────────' },
+      { type: 'option',   text: '可用命令：' },
+      { type: 'option',   text: '  [SHOP]   查看摊位' },
+      { type: 'option',   text: '  [INFO]   购买情报' },
+      { type: 'option',   text: '  [HACK]   入侵附近终端' },
+      { type: 'option',   text: '  [TOWER]  前往城市核心塔' },
+    ],
+    commands: {
+      'shop': () => {
+        addLines([
+          { type: 'warning', text: '📡 信号集市摊位：' },
+          { type: 'option',  text: '  [BUY MEDKIT]    急救包 — 恢复30HP  (费用: -10分)' },
+          { type: 'option',  text: '  [BUY BOOSTER]   能量增强剂 — 恢复50EN  (费用: -10分)' },
+          { type: 'option',  text: '  [BUY STEALTH]   隐身模块 — 绕过某些检查 (费用: -30分)' },
+        ]);
+      },
+      'buy medkit': () => {
+        if (state.score < 10) {
+          addLines([{ type: 'danger', text: '⚠ 分数不足，无法购买。' }]);
+        } else {
+          state.hp = Math.min(state.maxHp, state.hp + 30);
+          state.score -= 10;
+          updateStats();
+          addLines([{ type: 'success', text: '✓ 购买急救包！HP +30' }]);
+        }
+      },
+      'buy booster': () => {
+        if (state.score < 10) {
+          addLines([{ type: 'danger', text: '⚠ 分数不足，无法购买。' }]);
+        } else {
+          state.energy = Math.min(state.maxEnergy, state.energy + 50);
+          state.score -= 10;
+          updateStats();
+          addLines([{ type: 'success', text: '✓ 购买能量增强剂！EN +50' }]);
+        }
+      },
+      'buy stealth': () => {
+        if (state.score < 30) {
+          addLines([{ type: 'danger', text: '⚠ 分数不足，无法购买。' }]);
+        } else {
+          state.flags.hasStealh = true;
+          state.inventory.push('隐身模块');
+          state.score -= 30;
+          updateStats();
+          addLines([{ type: 'success', text: '✓ 购买隐身模块！已加入背包' }]);
+        }
+      },
+      'info': () => {
+        addLines([
+          { type: 'npc', text: '🕵 [情报商] 哦？核心塔？' },
+          { type: 'npc', text: '   听说42层有激光网格守卫。正面硬闯？找死。' },
+          { type: 'npc', text: '   不过……服务器机房有一个盲区。用EMP可以清场。' },
+          { type: 'npc', text: '   或者你有隐身模块的话，可以直接溜进去。' },
+        ]);
+        addScore(15, '购买情报');
+      },
+      'hack': () => {
+        if (state.energy < 20) {
+          addLines([{ type: 'danger', text: '⚠ 能量不足，无法入侵。需要 20 EN。' }]);
+          return;
+        }
+        state.energy -= 20;
+        updateStats();
+        playSound('hack');
+        const success = Math.random() > 0.3;
+        if (success) {
+          addLines([
+            { type: 'success', text: '✓ 入侵成功！你从终端提取了一些加密文件。' },
+            { type: 'success', text: '  发现：核心塔后门通道坐标' },
+          ]);
+          state.flags.hasBackdoor = true;
+          addScore(40, '成功入侵');
+        } else {
+          state.hp -= 15;
+          updateStats();
+          addLines([
+            { type: 'danger', text: '✗ 入侵失败！反追踪程序击中了你的神经接口。' },
+            { type: 'danger', text: '  HP -15' },
+          ]);
+          checkDeath();
+        }
+      },
+      'tower': () => goTo('tower'),
+      'inv': showInventory,
+      'inventory': showInventory,
+      'bag': showInventory,
+    }
+  },
+
+  tower: {
+    name: '// 城市核心塔 · 入口',
+    desc: [
+      { type: 'separator', text: '════════════════════════════════════════' },
+      { type: 'narrative', text: '📍 位置：城市核心塔 · B1入口' },
+      { type: 'narrative', text: '巨型光柱从塔顶直冲云霄。' },
+      { type: 'narrative', text: '两名全副武装的守卫站在大门两侧。' },
+      { type: 'separator', text: '────────────────────────────────────────' },
+      { type: 'option',   text: '可用命令：' },
+      { type: 'option',   text: '  [SNEAK]   潜行进入' },
+      { type: 'option',   text: '  [BLUFF]   伪装欺骗守卫' },
+      { type: 'option',   text: '  [ASSAULT] 强行突破' },
+      { type: 'option',   text: '  [BACKDOOR] 走后门通道（需要情报）' },
+    ],
+    commands: {
+      'sneak': () => {
+        if (state.flags.hasStealh) {
+          addLines([
+            { type: 'success', text: '✓ 激活隐身模块，你悄无声息地溜过了守卫。' },
+          ]);
+          addScore(60, '成功潜入');
+          setTimeout(() => goTo('floor256'), 1500);
+        } else {
+          state.hp -= 20;
+          updateStats();
+          addLines([
+            { type: 'danger', text: '✗ 没有隐身模块，守卫发现了你！' },
+            { type: 'danger', text: '  他们开枪了！HP -20' },
+          ]);
+          checkDeath();
+          if (state.hp > 0) {
+            addLines([{ type: 'warning', text: '⚠ 你狼狈地撤退了。需要更好的方案。' }]);
+          }
+        }
+      },
+      'bluff': () => {
+        const roll = Math.random();
+        if (roll > 0.5) {
+          addLines([
+            { type: 'dialogue', text: '> 「企业稽查部门，例行检查。」你递出伪造的徽章。' },
+            { type: 'npc',      text: '💂 [守卫] ……通过吧。' },
+            { type: 'success',  text: '✓ 欺骗成功！你大摇大摆地走了进去。' },
+          ]);
+          addScore(70, '成功欺骗');
+          setTimeout(() => goTo('floor256'), 1500);
+        } else {
+          state.hp -= 30;
+          updateStats();
+          addLines([
+            { type: 'dialogue', text: '> 守卫扫描了你的ID……系统报警！' },
+            { type: 'danger',   text: '✗ 身份暴露！HP -30' },
+          ]);
+          checkDeath();
+        }
+      },
+      'assault': () => {
+        const empInBag = state.inventory.includes('EMP手雷 x1');
+        if (empInBag) {
+          playSound('emp');
+          addLines([
+            { type: 'dialogue', text: '> 你投出EMP手雷——嗡！电磁脉冲爆发，守卫的义体全部宕机。' },
+            { type: 'success',  text: '✓ EMP清场成功！你冲进了大门。' },
+          ]);
+          state.inventory = state.inventory.filter(i => i !== 'EMP手雷 x1');
+          addScore(80, '使用EMP清场');
+          setTimeout(() => goTo('floor256'), 1500);
+        } else {
+          state.hp -= 40;
+          state.energy -= 30;
+          updateStats();
+          addLines([
+            { type: 'dialogue', text: '> 你和两名守卫展开激战……' },
+            { type: 'danger',   text: '✗ 你击退了守卫，但付出了惨重代价。HP -40, EN -30' },
+          ]);
+          checkDeath();
+          if (state.hp > 0) {
+            addScore(40, '强行突破');
+            setTimeout(() => goTo('floor256'), 1500);
+          }
+        }
+      },
+      'backdoor': () => {
+        if (state.flags.hasBackdoor) {
+          addLines([
+            { type: 'success', text: '✓ 你利用情报中的坐标找到了隐藏的后门通道。' },
+            { type: 'success', text: '  悄无声息地进入了核心塔。' },
+          ]);
+          addScore(90, '使用后门通道');
+          setTimeout(() => goTo('floor256'), 1500);
+        } else {
+          addLines([
+            { type: 'danger', text: '⚠ 你不知道后门通道的位置。' },
+            { type: 'system', text: '[HINT] 去黑市购买情报（INFO命令）' },
+          ]);
+        }
+      },
+      'inv': showInventory,
+      'inventory': showInventory,
+      'bag': showInventory,
+    }
+  },
+
+  floor256: {
+    name: '// FLOOR 256',
+    desc: [
+      { type: 'separator', text: '════════════════════════════════════════' },
+      { type: 'narrative', text: '📍 位置：城市核心塔 · floor256 · 服务器机房' },
+      { type: 'narrative', text: '机房里蓝色光束交错，数据流在空中飞舞。' },
+      { type: 'narrative', text: '终端的嗡鸣声中，你看到了那个存储舱——' },
+      { type: 'narrative', text: '就在那里。OMEGA芯片。' },
+      { type: 'npc',      text: '🐍 [VIPER] 我就知道会有人来。' },
+      { type: 'npc',      text: '   你就是那个 {{name}} 对吗？名声不小。' },
+      { type: 'separator', text: '────────────────────────────────────────' },
+      { type: 'option',   text: '可用命令：' },
+      { type: 'option',   text: '  [FIGHT]     与VIPER战斗' },
+      { type: 'option',   text: '  [DEAL]      与VIPER谈判' },
+      { type: 'option',   text: '  [HACK_CHIP] 远程入侵芯片' },
+      { type: 'option',   text: '  [GRAB]      直接抢夺（高风险）' },
+    ],
+    commands: {
+      'fight': () => {
+        const roll = Math.random();
+        state.hp -= Math.floor(20 + Math.random() * 30);
+        state.energy -= 20;
+        updateStats();
+        if (roll > 0.35 || state.hp > 0) {
+          addLines([
+            { type: 'dialogue', text: '> 你和VIPER展开了激烈的近身搏斗——' },
+            { type: 'narrative', text: '   她身手矫健，义体强化让她快得像影子。' },
+            { type: 'danger',   text: '   你受了伤。HP -' + (20 + Math.floor(Math.random()*30)) },
+            { type: 'success',  text: '✓ 但你击倒了她！VIPER倒在地上喘息。' },
+            { type: 'success',  text: '  你拿到了 OMEGA芯片！' },
+          ]);
+          checkDeath();
+          if (state.hp > 0) {
+            addScore(100, '击败VIPER');
+            state.flags.hasChip = true;
+            setTimeout(() => goTo('ending'), 2000);
+          }
+        }
+      },
+      'deal': () => {
+        addLines([
+          { type: 'dialogue', text: '> 「VIPER，我们没必要这样。芯片对你来说只是任务。」' },
+          { type: 'npc',      text: '🐍 [VIPER] ……有意思。你想说什么？' },
+          { type: 'dialogue', text: '> 「给我芯片，我给你一半报酬。没人受伤。」' },
+        ]);
+        if (state.flags.negotiated) {
+          addLines([
+            { type: 'npc',    text: '🐍 [VIPER] ……（沉默片刻）成交。' },
+            { type: 'success',text: '✓ 谈判成功！VIPER把芯片交给了你。' },
+          ]);
+          addScore(120, '和平解决');
+          state.flags.hasChip = true;
+          setTimeout(() => goTo('ending'), 2000);
+        } else {
+          addLines([
+            { type: 'npc',   text: '🐍 [VIPER] 哈，没有筹码你跟我谈什么？' },
+            { type: 'danger',text: '✗ 谈判失败。你需要先建立谈判优势。' },
+            { type: 'system',text: '[HINT] 先去黑市积累资源和谈判筹码' },
+          ]);
+        }
+      },
+      'hack_chip': () => {
+        if (state.energy < 40) {
+          addLines([{ type: 'danger', text: '⚠ 能量不足！需要 40 EN 才能入侵芯片。' }]);
+          return;
+        }
+        state.energy -= 40;
+        updateStats();
+        const roll = Math.random();
+        if (roll > 0.4) {
+          addLines([
+            { type: 'dialogue', text: '> 你的手指在空中飞舞，神经接口全速运转——' },
+            { type: 'success',  text: '✓ 芯片入侵成功！数据已复制到你的神经芯片。' },
+            { type: 'npc',      text: '🐍 [VIPER] 不可能！！' },
+            { type: 'success',  text: '  OMEGA芯片数据已获取！' },
+          ]);
+          addScore(150, '黑客入侵芯片');
+          state.flags.hasChip = true;
+          setTimeout(() => goTo('ending'), 2000);
+        } else {
+          state.hp -= 25;
+          updateStats();
+          addLines([
+            { type: 'danger', text: '✗ 入侵被VIPER中断！她的防火墙反击了你。HP -25' },
+          ]);
+          checkDeath();
+        }
+      },
+      'grab': () => {
+        state.hp -= 50;
+        updateStats();
+        addLines([
+          { type: 'dialogue', text: '> 你不管三七二十一，冲上去就抢——' },
+        ]);
+        if (state.hp > 0) {
+          addLines([
+            { type: 'danger',  text: '   VIPER给了你重重一拳！HP -50' },
+            { type: 'success', text: '✓ 但你抢到了芯片！拼着受伤逃出了机房。' },
+          ]);
+          addScore(80, '强行夺取');
+          state.flags.hasChip = true;
+          setTimeout(() => goTo('ending'), 2000);
+        } else {
+          checkDeath();
+        }
+      },
+      'inv': showInventory,
+      'inventory': showInventory,
+      'bag': showInventory,
+    }
+  },
+
+  ending: {
+    name: '// 任务结束',
+    desc: [],
+    commands: {
+      'sell': () => endGame('sell'),
+      'keep': () => endGame('keep'),
+      'destroy': () => endGame('destroy'),
+      'inv': showInventory,
+    }
+  },
+
+  consensus: {
+    name: '// [Consensus Loop] 共识回路',
+    desc: [
+      { type: 'separator', text: '════════════════════════════════════════' },
+      { type: 'narrative', text: '📍 位置：赛博空间深层 · 共识回路节点' },
+      { type: 'narrative', text: '这里不存在于任何城市地图上。' },
+      { type: 'narrative', text: '数据流在空间中凝固成柱，像某种古老仪式的遗迹。' },
+      { type: 'narrative', text: '你感到神经接口开始过热——这里的信息密度超出人类设计上限。' },
+      { type: 'separator', text: '────────────────────────────────────────' },
+      { type: 'npc',       text: '◈ [共识核心] 检测到未授权接入者。' },
+      { type: 'npc',       text: '  身份验证中... 你是人，还是数据？' },
+      { type: 'separator', text: '────────────────────────────────────────' },
+      { type: 'option',    text: '可用命令：' },
+      { type: 'option',    text: '  [SYNC]    尝试与共识核心同步' },
+      { type: 'option',    text: '  [RESIST]  抵抗回路吸收' },
+      { type: 'option',    text: '  [PROBE]   探测回路结构' },
+      { type: 'option',    text: '  [JACK_OUT] 强制断开连接' },
+    ],
+    commands: {
+      'sync': () => {
+        if (state.energy < 30) {
+          addLines([{ type: 'danger', text: '⚠ 能量不足。共识回路需要至少 30 EN。' }]);
+          return;
+        }
+        state.energy -= 30;
+        updateStats();
+        const roll = Math.random();
+        if (roll > 0.4) {
+          addLines([
+            { type: 'dialogue', text: '> 你放松神经壁垒，让数据流渗入意识——' },
+            { type: 'success',  text: '✓ 同步成功。回路向你展示了城市底层的真相。' },
+            { type: 'warning',  text: '  你看到了所有人共同编织的谎言与恐惧。' },
+            { type: 'narrative',text: '  某种东西永远改变了。EN -30' },
+          ]);
+          addScore(60, '同步共识回路');
+          state.flags.synced = true;
+        } else {
+          addLines([
+            { type: 'danger', text: '✗ 同步失败——回路反噬！意识短路。' },
+            { type: 'danger', text: '  HP -15  EN -30' },
+          ]);
+          state.hp -= 15;
+          updateStats();
+          checkDeath();
+        }
+      },
+      'resist': () => {
+        addLines([
+          { type: 'dialogue', text: '> 你收紧神经防火墙，对抗回路的渗透——' },
+          { type: 'success',  text: '✓ 意志抵抗成功。共识核心暂时退后。' },
+          { type: 'npc',      text: '◈ [共识核心] ……有趣。你拒绝融合。' },
+          { type: 'npc',      text: '  那么你只是个过客。去吧。' },
+        ]);
+        addScore(30, '抵抗共识回路');
+      },
+      'probe': () => {
+        state.energy -= 10;
+        updateStats();
+        addLines([
+          { type: 'system',   text: '[SCAN] 正在分析共识回路结构...' },
+          { type: 'narrative',text: '  · 节点数量：不可计算' },
+          { type: 'narrative',text: '  · 接入者：数百万个匿名意识碎片' },
+          { type: 'narrative',text: '  · 核心协议：统一认知 / 抹除异见 / 维持幻觉' },
+          { type: 'warning',  text: '  这不是网络——这是一座数字监狱。EN -10' },
+        ]);
+        addScore(20, '探测共识回路');
+        state.flags.probed = true;
+      },
+      'jack_out': () => {
+        addLines([
+          { type: 'system',   text: '[DISCONNECT] 强制断开共识回路连接...' },
+          { type: 'success',  text: '✓ 已安全撤出。意识完整。' },
+        ]);
+        setTimeout(() => goTo('alley'), 1200);
+      },
+      'inv': showInventory,
+      'inventory': showInventory,
+    }
+  }
+};
+
+// =====================
+// 工具函数
+// =====================
+function $(id) { return document.getElementById(id); }
+const output = $('output');
+const inputEl = $('input');
+
+let printQueue = [];
+let isPrinting = false;
+let inputLocked = false;  // 剧情播放期间锁住输入
+let skipRequested = false; // SKIP 键：跳过打字动画
+let cinematicTimers = []; // 收集 playCinematic 内部所有 setTimeout id
+let pendingCinematicActs = []; // 尚未播放的幕次（含文字）
+let onCinematicDone = null;    // cinematic 结束回调
+
+function addLines(lines, instant = false) {
+  lines.forEach(l => printQueue.push({ ...l, instant }));
+  processQueue();
+}
+
+// 分幕自动播放：acts = [{delay, lines}, ...]
+// onDone 在全部幕播完后调用
+function playCinematic(acts, onDone) {
+  inputLocked = true;
+  inputEl.disabled = true;
+  inputEl.placeholder = '// 剧情载入中...';
+
+  // 保存剩余幕次和回调，供 skipAll 使用
+  pendingCinematicActs = acts.slice();
+  onCinematicDone = onDone || null;
+
+  // 每次 playCinematic 生成独立 skipped 令牌，SKIP 后令牌变 true，runAct 直接退出
+  const token = { skipped: false };
+  cinematicTimers._token = token;
+
+  function runAct(index) {
+    // SKIP 已触发，直接停止，不再推任何行
+    if (token.skipped) return;
+
+    if (index >= acts.length) {
+      pendingCinematicActs = [];
+      onCinematicDone = null;
+      inputLocked = false;
+      inputEl.disabled = false;
+      inputEl.placeholder = '> 输入指令...';
+      inputEl.focus();
+      if (onDone) onDone();
+      return;
+    }
+    // 更新剩余幕次（当前幕开始播放后就从 pending 里移除）
+    pendingCinematicActs = acts.slice(index + 1);
+    const act = acts[index];
+    // 先等 delay 停顿，再推文字，再等文字打完，再进下一幕
+    const tid = setTimeout(() => {
+      if (token.skipped) return;
+      addLines(act.lines);
+      waitForQueueThenDo(() => runAct(index + 1), token);
+    }, act.delay);
+    cinematicTimers.push(tid);
+  }
+
+  runAct(0);
+}
+
+// 轮询等待打印队列全部结束（token 变 true 时立即退出）
+function waitForQueueThenDo(cb, token) {
+  const check = () => {
+    if (token && token.skipped) return; // SKIP 后直接退出轮询
+    if (!isPrinting && printQueue.length === 0) { cb(); }
+    else { setTimeout(check, 80); }
+  };
+  setTimeout(check, 150);
+}
+
+// SKIP：立刻把当前行补全 + 队列剩余全部瞬出 + 未播幕次全部瞬出
+function skipAll() {
+  if (!isPrinting && printQueue.length === 0 && pendingCinematicActs.length === 0) return;
+
+  // 1. 标记 token，让 runAct / waitForQueueThenDo 彻底停止
+  if (cinematicTimers._token) cinematicTimers._token.skipped = true;
+
+  // 2. 取消所有 cinematic 内部的延时定时器
+  cinematicTimers.forEach(id => clearTimeout(id));
+  cinematicTimers = [];
+
+  // 3. 标志位：让正在递归的 typeChar 立刻 flush 当前行
+  skipRequested = true;
+
+  // 4. 把打印队列里已入队但未渲染的行全部瞬出（只出一次）
+  const queuedItems = printQueue.splice(0);
+  queuedItems.forEach(item => renderLine(item, true));
+
+  // 5. 把 cinematic 里尚未推入队列的幕次全部瞬出（只出一次）
+  const remaining = pendingCinematicActs.splice(0);
+  remaining.forEach(act => {
+    act.lines.forEach(item => renderLine(item, true));
+  });
+
+  output.scrollTop = output.scrollHeight;
+
+  // 6. 清除回调，避免触发后续剧情跳转
+  onCinematicDone = null;
+
+  // 7. 解锁输入框
+  inputLocked = false;
+  isPrinting = false;
+  inputEl.disabled = false;
+  inputEl.placeholder = '> 输入指令...';
+  inputEl.focus();
+
+  updateSkipBtn();
+
+  // === 新增：向主页面发送“触发分栏”的信号 ===
+  window.parent.postMessage('activate-split-mode', '*');
+}
+
+// 同步 SKIP 按钮的激活/普通状态
+function updateSkipBtn() {
+  const btn = document.getElementById('hint-skip-btn');
+  if (!btn) return;
+  const active = isPrinting || printQueue.length > 0;
+  btn.style.opacity = active ? '1' : '0.35';
+  btn.style.pointerEvents = active ? 'auto' : 'none';
+}
+
+function processQueue() {
+  if (isPrinting || printQueue.length === 0) return;
+  isPrinting = true;
+  updateSkipBtn();
+  printNext();
+}
+
+function printNext() {
+  if (printQueue.length === 0) {
+    isPrinting = false;
+    skipRequested = false;
+    updateSkipBtn();
+    return;
+  }
+  const item = printQueue.shift();
+  // instant 行直接渲染，不打字
+  if (item.instant) {
+    renderLine(item, true);
+    setTimeout(printNext, 0);
+    return;
+  }
+  // 逐字符打出，打完之后再延迟 rowGap 进入下一行
+  typewriteLine(item, () => {
+    const rowGap = getRowGap(item.type);
+    setTimeout(printNext, rowGap);
+  });
+}
+
+// 行间停顿（每行打完后等待的额外时间）
+function getRowGap(type) {
+  if (skipRequested) return 0;
+  const gaps = {
+    title: 600, separator: 60, system: 300,
+    narrative: 420, dialogue: 700, npc: 500,
+    success: 360, danger: 360, warning: 360,
+    option: 180, score: 160, 'input-echo': 0
+  };
+  return gaps[type] || 320;
+}
+
+// 逐字符打字机，模拟人类打字节奏
+function typewriteLine(item, onDone) {
+  const div = document.createElement('div');
+  const text = item.text.replace('{{name}}', state.name || 'RUNNER');
+  div.className = `line line-${item.type}`;
+  if (item.type === 'title') div.classList.add('glow-cyan');
+  output.appendChild(div);
+
+  // 音效只触发一次
+  if (item.type === 'success') playSound('success');
+  else if (item.type === 'danger') playSound('danger');
+  else if (item.type === 'warning') playSound('warning');
+  else if (item.type === 'score') playSound('scoreUp');
+  else if (item.type === 'separator' || item.type === 'title') { /* 静音 */ }
+  else playSound('typeChar');
+
+  // separator / score / system 整行瞬出（无需逐字）
+  if (item.type === 'separator' || item.type === 'score') {
+    div.textContent = text;
+    output.scrollTop = output.scrollHeight;
+    onDone();
+    return;
+  }
+
+  let i = 0;
+  function typeChar() {
+    if (i >= text.length) { onDone(); return; }
+    // SKIP：直接补全整行
+    if (skipRequested) {
+      div.textContent = text;
+      output.scrollTop = output.scrollHeight;
+      onDone();
+      return;
+    }
+    div.textContent = text.slice(0, i + 1);
+    output.scrollTop = output.scrollHeight;
+    i++;
+    setTimeout(typeChar, charDelay(text[i - 1], item.type));
+  }
+  typeChar();
+}
+
+// 每个字符的延迟，模拟人类打字节奏
+function charDelay(ch, type) {
+  // dialogue / npc 类型更慢，有人打字感
+  const base = (type === 'dialogue' || type === 'npc') ? 58
+             : (type === 'narrative') ? 40
+             : (type === 'system')    ? 28
+             : (type === 'danger')    ? 35
+             : 32;
+
+  // 标点后长停顿（像打完一句话停一下）
+  if ('。！？…'.includes(ch))    return base + 280 + Math.random() * 180;
+  if ('，、；：'.includes(ch))    return base + 120 + Math.random() * 80;
+  if (',.!?'.includes(ch))       return base + 100 + Math.random() * 60;
+  if (ch === ' ')                return base + Math.random() * 30;
+
+  // 普通字符：base + 随机抖动（模拟手速不均）
+  // 偶尔插入一次"思考停顿"
+  if (Math.random() < 0.04)      return base + 200 + Math.random() * 200;
+  if (Math.random() < 0.08)      return base + 80  + Math.random() * 60;
+  return base + Math.random() * base * 0.6;
+}
+
+function getDelay(type) {
+  // 保留兼容，实际已由 typewriteLine + getRowGap 控制
+  return 0;
+}
+
+function renderLine(item, instant = false) {
+  const div = document.createElement('div');
+  const text = item.text.replace('{{name}}', state.name || 'RUNNER');
+  div.className = `line line-${item.type}`;
+  if (item.type === 'title') div.classList.add('glow-cyan');
+  div.textContent = text;
+  output.appendChild(div);
+  output.scrollTop = output.scrollHeight;
+}
+
+function clearOutput() {
+  output.innerHTML = '';
+  printQueue = [];
+  isPrinting = false;
+}
+
+function updateStats() {
+  const name = state.name || 'UNKNOWN';
+  const loc  = STORY[state.location]?.name || state.location;
+  const hpPct  = (state.hp / state.maxHp * 100) + '%';
+  const enPct  = (state.energy / state.maxEnergy * 100) + '%';
+  const hpStr  = (state.hp / state.maxHp * 100).toFixed(3) + '%';
+  const enStr  = (state.energy / state.maxEnergy * 100).toFixed(3) + '%';
+
+  // 展开卡片（空值保护）
+  const el = id => document.getElementById(id);
+  if (el('stat-name'))  el('stat-name').textContent  = name;
+  if (el('stat-hp'))    el('stat-hp').textContent    = hpStr;
+  if (el('stat-en'))    el('stat-en').textContent    = enStr;
+  if (el('stat-score')) el('stat-score').textContent = state.score;
+  if (el('stat-loc'))   el('stat-loc').textContent   = loc;
+  if (el('hp-bar')) {
+    el('hp-bar').style.width = hpPct;
+    el('hp-bar').classList.toggle('critical', state.hp / state.maxHp < 0.05);
+  }
+  if (el('en-bar')) {
+    el('en-bar').style.width = enPct;
+    el('en-bar').classList.toggle('critical', state.energy / state.maxEnergy < 0.05);
+  }
+
+  // 迷你条同步（空值保护）
+  if (el('mini-name'))   el('mini-name').textContent   = name;
+  if (el('mini-hp'))     el('mini-hp').textContent     = hpStr;
+  if (el('mini-en'))     el('mini-en').textContent     = enStr;
+  if (el('mini-hp-bar')) el('mini-hp-bar').style.width = hpPct;
+  if (el('mini-en-bar')) el('mini-en-bar').style.width = enPct;
+}
+
+// =====================
+// HUD 折叠 / 展开（默认展开，点击折叠）
+// =====================
+function toggleHUD() {
+  const wrap = document.getElementById('statusbar-wrap');
+  const btn  = document.getElementById('tb-hud-toggle');
+  const arrow = btn && btn.querySelector('.tb-hud-arrow');
+  if (!wrap) return;
+  const isCollapsed = wrap.classList.toggle('collapsed');
+  if (arrow) {
+    arrow.style.transform = isCollapsed ? 'rotate(0deg)' : 'rotate(180deg)';
+    arrow.style.animation  = isCollapsed ? 'arrow-bounce 0.7s ease-in-out infinite' : 'none';
+  }
+  playSound(isCollapsed ? 'uiClose' : 'uiOpen');
+}
+
+function addScore(pts, reason) {
+  state.score += pts;
+  addLines([{ type: 'score', text: `  ＋${pts} 分 ← ${reason}` }]);
+  updateStats();
+}
+
+function showInventory() {
+  if (state.inventory.length === 0) {
+    addLines([{ type: 'system', text: '[BAG] 背包是空的。' }]);
+  } else {
+    addLines([
+      { type: 'system', text: '[BAG] 背包内容：' },
+      ...state.inventory.map(i => ({ type: 'option', text: '  · ' + i })),
+    ]);
+  }
+}
+
+function checkDeath() {
+  updateStats();
+  if (state.hp <= 0) {
+    state.hp = 0;
+    updateStats();
+    state.phase = 'end';
+    printQueue = [];
+    isPrinting = false;
+    playSound('death');
+    setTimeout(() => {
+      addLines([
+        { type: 'separator', text: '════════════════════════════════════════' },
+        { type: 'danger', text: '██████╗ ██╗███████╗██████╗' },
+        { type: 'danger', text: '██╔══██╗██║██╔════╝██╔══██╗' },
+        { type: 'danger', text: '██║  ██║██║█████╗  ██║  ██║' },
+        { type: 'danger', text: '██║  ██║██║██╔══╝  ██║  ██║' },
+        { type: 'danger', text: '██████╔╝██║███████╗██████╔╝' },
+        { type: 'danger', text: '╚═════╝ ╚═╝╚══════╝╚═════╝' },
+        { type: 'separator', text: '────────────────────────────────────────' },
+        { type: 'narrative', text: '霓虹之城吞噬了又一条性命。' },
+        { type: 'score', text: `最终得分：${state.score}` },
+        { type: 'system', text: '[输入 RESTART 重新开始]' },
+      ]);
+    }, 500);
+  }
+}
+
+function goTo(location) {
+  state.location = location;
+  updateStats();
+
+  if (location === 'ending') {
+    showEnding();
+    return;
+  }
+
+  playSound('sceneEnter');
+
+  const scene = STORY[location];
+  if (!scene) return;
+
+  addLines([{ type: 'separator', text: '' }]);
+  addLines(scene.desc);
+}
+
+function showEnding() {
+  addLines([
+    { type: 'separator', text: '════════════════════════════════════════' },
+    { type: 'title', text: '// 任务完成 · 最终抉择' },
+    { type: 'separator', text: '────────────────────────────────────────' },
+    { type: 'narrative', text: '你握着OMEGA芯片，离开了核心塔。' },
+    { type: 'narrative', text: '委托人在等你。但你也有其他选择……' },
+    { type: 'separator', text: '────────────────────────────────────────' },
+    { type: 'option', text: '  [SELL]    交付芯片，拿走报酬' },
+    { type: 'option', text: '  [KEEP]    留下芯片，利用数据' },
+    { type: 'option', text: '  [DESTROY] 销毁芯片，不让任何人利用' },
+  ]);
+  state.phase = 'ending';
+}
+
+function endGame(choice) {
+  const endings = {
+    sell: {
+      lines: [
+        { type: 'dialogue', text: '> 你把芯片交给了委托人，拿到了报酬。' },
+        { type: 'npc',      text: '⚡ [委托人] 很好。你是个可靠的人。' },
+        { type: 'narrative',text: '信用点流入了你的账户。在这个城市，这就是一切。' },
+        { type: 'warning',  text: '结局：【利益至上】' },
+      ],
+      bonus: 50
+    },
+    keep: {
+      lines: [
+        { type: 'dialogue', text: '> 你没有赴约。芯片里的数据……是力量。' },
+        { type: 'narrative',text: '委托人愤怒地发来威胁信息。' },
+        { type: 'narrative',text: '但在霓虹之城，有筹码的人才能活下去。' },
+        { type: 'warning',  text: '结局：【暗夜独行者】' },
+      ],
+      bonus: 80
+    },
+    destroy: {
+      lines: [
+        { type: 'dialogue', text: '> 你看着芯片，想起了那句涂鸦——' },
+        { type: 'dialogue', text: '  「TRUST NO CORP」' },
+        { type: 'narrative',text: '你捏碎了芯片。漫天的霓虹下，你独自一人走进了雨夜。' },
+        { type: 'success',  text: '结局：【赛博良知】' },
+      ],
+      bonus: 100
+    }
+  };
+
+  const e = endings[choice];
+  addScore(e.bonus, '结局奖励');
+  addLines(e.lines);
+
+  setTimeout(() => {
+    state.phase = 'end';
+    playSound('gameWin');
+    addLines([
+      { type: 'separator', text: '════════════════════════════════════════' },
+      { type: 'title',     text: '// GAME OVER' },
+      { type: 'score',     text: `最终得分：${state.score}` },
+      { type: 'system',    text: '[输入 SAVE 保存分数 / RESTART 重新游戏]' },
+      { type: 'system',    text: '[ 5秒后自动返回主城... ]' },
+    ]);
+    saveScore();
+    // 5秒后自动跳转 home.html
+    let countdown = 5;
+    const cdTimer = setInterval(() => {
+      countdown--;
+      if (countdown <= 0) {
+        clearInterval(cdTimer);
+        exitToHome();
+      }
+    }, 1000);
+  }, 3000);
+}
+
+function saveScore() {
+  const scores = JSON.parse(localStorage.getItem('neonScores') || '[]');
+  scores.push({ name: state.name, score: state.score, date: new Date().toLocaleDateString() });
+  scores.sort((a, b) => b.score - a.score);
+  localStorage.setItem('neonScores', JSON.stringify(scores.slice(0, 10)));
+}
+
+// =====================
+// 排行榜
+// =====================
+function openLeaderboard() {
+  playSound('uiOpen');
+  const scores = JSON.parse(localStorage.getItem('neonScores') || '[]');
+  const lb = $('lb-content');
+  if (scores.length === 0) {
+    lb.innerHTML = '<div class="lb-empty">— 暂无记录，快去冒险！—</div>';
+  } else {
+    lb.innerHTML = scores.map((s, i) => `
+      <div class="lb-row">
+        <span class="lb-rank">#${i+1}</span>
+        <span class="lb-name">${s.name}</span>
+        <span class="lb-pts">${s.score} PT &nbsp; <span style="color:var(--dim);font-size:11px">${s.date}</span></span>
+      </div>
+    `).join('');
+  }
+  $('leaderboard').classList.add('show');
+}
+
+function closeLeaderboard() {
+  playSound('uiClose');
+  $('leaderboard').classList.remove('show');
+}
+
+// =====================
+// 命令处理
+// =====================
+function handleCommand(raw) {
+  if (inputLocked) return;
+  const cmd = raw.trim().toLowerCase();
+  if (!cmd) return;
+
+  initAudio();
+  playSound('typeEnter');
+
+  // 历史记录
+  state.history.unshift(raw);
+  if (state.history.length > 30) state.history.pop();
+  state.historyIdx = -1;
+
+  addLines([{ type: 'input-echo', text: `> ${raw}` }]);
+
+  // 全局命令
+  if (cmd === 'restart' || cmd === 'reboot') { restartGame(); return; }
+  if (cmd === 'help') { showHelp(); return; }
+  if (cmd === 'map') { showMap(); return; }
+  if (cmd === 'score') { openLeaderboard(); return; }
+  if (cmd === 'clear') { clearOutput(); return; }
+  if (cmd === 'status' || cmd === 'stat') { showStatus(); return; }
+  if (cmd === 'exit' || cmd === 'home') {
+    addLines([{ type: 'system', text: '> 正在断开连接，返回主城...' }]);
+    setTimeout(exitToHome, 800);
+    return;
+  }
+  if (cmd === 'save') {
+    saveScore();
+    addLines([{ type: 'success', text: '✓ 分数已保存到排行榜。' }]);
+    return;
+  }
+
+  // 命名阶段
+  if (state.phase === 'naming') {
+    const name = raw.trim().toUpperCase().replace(/[^A-Z0-9_\u4e00-\u9fa5]/g, '').slice(0, 12);
+    if (!name) {
+      addLines([{ type: 'danger', text: '⚠ 代号不能为空，请重新输入。' }]);
+      return;
+    }
+    state.name = name;
+    state.phase = 'game';
+    updateStats();
+    addLines([
+      { type: 'success',  text: `✓ 代号确认：[ ${name} ]` },
+      { type: 'system',   text: '[Project VAE] 身份绑定完成。' },
+      { type: 'system',   text: `[Project VAE] 欢迎，${name}。现在，燃烧吧。` },
+      { type: 'separator',text: '────────────────────────────────────────' },
+      { type: 'system',   text: '[SYSTEM] 正在建立加密信道...' },
+    ]);
+    setTimeout(() => goTo('alley'), 1500);
+    return;
+  }
+
+  // 游戏结束阶段
+  if (state.phase === 'end') {
+    addLines([{ type: 'system', text: '[输入 RESTART 重新开始]' }]);
+    return;
+  }
+
+  // 场景命令
+  const scene = STORY[state.location];
+  if (scene && scene.commands[cmd]) {
+    scene.commands[cmd]();
+    return;
+  }
+
+  // 未知命令
+  playSound('typeError');
+  addLines([
+    { type: 'danger', text: `✗ 未知命令：「${cmd}」` },
+    { type: 'system', text: '  输入 HELP 查看帮助' },
+  ]);
+}
+
+function showHelp() {
+  addLines([
+    { type: 'separator', text: '════════════════════════════════════════' },
+    { type: 'warning',   text: '// 帮助系统' },
+    { type: 'option',    text: '  全局命令：' },
+    { type: 'option',    text: '    HELP     — 显示此帮助' },
+    { type: 'option',    text: '    MAP      — 查看世界地图' },
+    { type: 'option',    text: '    STATUS   — 查看角色状态' },
+    { type: 'option',    text: '    INV/BAG  — 查看背包' },
+    { type: 'option',    text: '    SCORE    — 查看排行榜' },
+    { type: 'option',    text: '    SAVE     — 保存当前分数' },
+    { type: 'option',    text: '    CLEAR    — 清空终端' },
+    { type: 'option',    text: '    RESTART  — 重新开始游戏' },
+    { type: 'separator', text: '────────────────────────────────────────' },
+    { type: 'system',    text: '  输入场景提示的命令来推进剧情' },
+  ]);
+}
+
+function showMap() {
+  const locs = [
+    { id: 'alley',   name: '暗巷节点',              active: state.location === 'alley' },
+    { id: 'market',  name: '信号集市',              active: state.location === 'market' },
+    { id: 'tower',   name: '城市核心塔',            active: state.location === 'tower' },
+    { id: 'floor256', name: 'floor256',              active: state.location === 'floor256' },
+    { id: 'consensus', name: '[Consensus Loop] 共识回路', active: state.location === 'consensus' },
+  ];
+  addLines([
+    { type: 'separator', text: '════════════════════════════════════════' },
+    { type: 'warning',   text: '// 霓虹之城 · 地图' },
+    ...locs.map(l => ({
+      type: l.active ? 'success' : 'option',
+      text: `  ${l.active ? '► ' : '  '}[${l.id.toUpperCase()}] ${l.name}${l.active ? ' ← 当前位置' : ''}`
+    })),
+  ]);
+}
+
+function showStatus() {
+  addLines([
+    { type: 'separator', text: '════════════════════════════════════════' },
+    { type: 'warning',   text: '// 角色状态' },
+    { type: 'option',    text: `  代号：${state.name}` },
+    { type: 'option',    text: `  HP：${state.hp} / ${state.maxHp}` },
+    { type: 'option',    text: `  EN：${state.energy} / ${state.maxEnergy}` },
+    { type: 'option',    text: `  得分：${state.score}` },
+    { type: 'option',    text: `  位置：${STORY[state.location]?.name || state.location}` },
+    { type: 'option',    text: `  背包：${state.inventory.length === 0 ? '空' : state.inventory.join(', ')}` },
+  ]);
+}
+
+function restartGame() {
+  Object.assign(state, {
+    name: '', hp: 0.01, maxHp: 100,
+    energy: 0.015, maxEnergy: 100, score: 0,
+    location: 'floor256', inventory: [], flags: {},
+    history: [], historyIdx: -1, phase: 'naming',
+  });
+  clearOutput();
+  updateStats();
+  const acts = parseBootScript();
+  if (acts && acts.length) {
+    playCinematic(acts);
+  } else {
+    const intro = STORY['__boot__'].onEnter();
+    if (intro && intro.cinematic) {
+      playCinematic(intro.acts);
+    } else {
+      addLines(intro);
+      inputEl.focus();
+    }
+  }
+}
+
+function exitToHome() {
+  window.location.href = 'home.html';
+}
+
+function fillInput(cmd) {
+  inputEl.value = cmd;
+  inputEl.focus();
+  handleCommand(cmd);
+  inputEl.value = '';
+}
+
+function toggleMute() {
+  sfxEnabled = !sfxEnabled;
+  const btn = document.getElementById('mute-btn');
+  if (sfxEnabled) {
+    btn.textContent = '♪';
+    btn.title = '静音';
+    btn.style.color = '';
+  } else {
+    btn.textContent = '✕';
+    btn.title = '开启音效';
+    btn.style.color = 'var(--red)';
+  }
+}
+
+// =====================
+// 从 HTML <script type="application/json"> 解析开场剧情
+// =====================
+function parseBootScript() {
+  const el = document.getElementById('boot-script');
+  if (!el) return null;
+  let rows;
+  try { rows = JSON.parse(el.textContent); } catch(e) { return null; }
+  if (!Array.isArray(rows) || !rows.length) return null;
+
+  const actsMap = {};
+  rows.forEach(row => {
+    const actId = String(row.act);
+    if (!actsMap[actId]) {
+      actsMap[actId] = { delay: row.delay || 0, lines: [] };
+    }
+    actsMap[actId].lines.push({ type: row.type || 'narrative', text: row.text || '' });
+  });
+
+  return Object.keys(actsMap)
+    .sort((a, b) => Number(a) - Number(b))
+    .map(k => actsMap[k]);
+}
+
+// =====================
+// 输入事件
+// =====================
+inputEl.addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    const val = inputEl.value;
+    inputEl.value = '';
+    handleCommand(val);
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (state.historyIdx < state.history.length - 1) {
+      state.historyIdx++;
+      inputEl.value = state.history[state.historyIdx];
+    }
+  } else if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    if (state.historyIdx > 0) {
+      state.historyIdx--;
+      inputEl.value = state.history[state.historyIdx];
+    } else {
+      state.historyIdx = -1;
+      inputEl.value = '';
+    }
+  }
+});
+
+// 点击终端自动聚焦输入框
+document.querySelector('.terminal').addEventListener('click', () => inputEl.focus());
+
+// =====================
+// 启动游戏
+// =====================
+window.addEventListener('load', () => {
+  updateStats();
+  const acts = parseBootScript();
+  if (acts && acts.length) {
+    playCinematic(acts);
+  } else {
+    // 降级：走原来 JS 里的剧情数据
+    const intro = STORY['__boot__'].onEnter();
+    if (intro && intro.cinematic) {
+      playCinematic(intro.acts);
+    } else {
+      addLines(intro);
+      inputEl.focus();
+    }
+  }
+});
+</script>
+</body>
+</html>
